@@ -34,3 +34,39 @@ jobs:
         run: |
           set -o pipefail
           deadgate .
+
+  # The composite action, on a real runner, offline. A clean checkout must pass.
+  # A planted D3 lives outside the checkout so this workflow file stays clean.
+  action-selftest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Clean tree passes
+        id: clean
+        uses: ./
+        with:
+          repo: ''
+          upload-sarif: 'false'
+      - name: Plant a masked pipe outside the repo
+        run: |
+          set -o pipefail
+          mkdir -p "$RUNNER_TEMP/fx/.github/workflows"
+          printf 'on: push\njobs:\n  lint:\n    runs-on: ubuntu-latest\n    steps:\n      - run: false | tee /tmp/out.log\n' > "$RUNNER_TEMP/fx/.github/workflows/ci.yml"
+      - name: Planted finding must fail the action
+        id: dirty
+        continue-on-error: true
+        uses: ./
+        with:
+          path: ${{ runner.temp }}/fx
+          repo: ''
+          upload-sarif: 'false'
+      - name: Check outcomes
+        env:
+          CLEAN: ${{ steps.clean.outputs.exit-code }}
+          DIRTY: ${{ steps.dirty.outputs.exit-code }}
+          DIRTY_OUTCOME: ${{ steps.dirty.outcome }}
+        run: |
+          echo "clean=$CLEAN dirty=$DIRTY dirty_outcome=$DIRTY_OUTCOME"
+          test "$CLEAN" = "0"
+          test "$DIRTY" = "1"
+          test "$DIRTY_OUTCOME" = "failure"
