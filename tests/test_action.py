@@ -36,6 +36,34 @@ def test_upload_does_not_call_hashfiles_on_the_input():
     assert "steps.scan.outputs.sarif-file" in upload["if"]
 
 
+def test_action_selftest_pins_checkout_and_runs_offline():
+    """The runner job must call this action, not a copy of its steps."""
+    ci = yaml.safe_load((ROOT / ".github" / "workflows" / "ci.yml").read_text())
+    job = ci["jobs"]["action-selftest"]
+    uses = [step.get("uses") for step in job["steps"]]
+    checkout = next(u for u in uses if u and u.startswith("actions/checkout@"))
+    sha = checkout.split("@", 1)[1].split()[0]
+    assert re.fullmatch(r"[0-9a-f]{40}", sha), checkout
+    calls = [step for step in job["steps"] if step.get("uses") == "./"]
+    assert len(calls) == 4
+    for step in calls:
+        assert step["with"]["repo"] == ""
+        assert step["with"]["upload-sarif"] == "false"
+    assert calls[1]["with"]["path"] == "${{ runner.temp }}/fx"
+    assert calls[1]["continue-on-error"] is True
+    assert calls[2]["with"]["path"] == "${{ runner.temp }}/empty-repo"
+    assert calls[2]["continue-on-error"] is True
+    assert calls[3]["with"]["path"] == "${{ runner.temp }}/empty-repo"
+    assert calls[3]["with"]["allow-empty"] == "true"
+    check = job["steps"][-1]["run"]
+    assert 'test "$CLEAN" = "0"' in check
+    assert 'test "$DIRTY" = "1"' in check
+    assert 'test "$DIRTY_OUTCOME" = "failure"' in check
+    assert 'test "$EMPTY" = "2"' in check
+    assert 'test "$EMPTY_OUTCOME" = "failure"' in check
+    assert 'test "$ALLOW" = "0"' in check
+
+
 def test_the_scan_script_records_deadgates_status():
     text = ACTION.read_text()
     assert "|| true" not in text
