@@ -48,6 +48,12 @@ class Finding:
     # correctness. A severity that hides the better findings behind --all and shouts the
     # worse ones is worse than none.
     severity: str = "FINDING"
+    # D5 only. The upstream whose failure skips the job, and the other jobs in the same
+    # workflow that would still see that failure. The CLI resolves both against branch
+    # protection, because whether a skipped check is a MERGE hole depends on whether
+    # something else that is required fails closed on the same upstream.
+    upstream: str = ""
+    guards: tuple = ()
 
 
 def _truthy_always(cond) -> bool:
@@ -806,6 +812,195 @@ def _jobs_whose_whole_chain_a_gate_watches(jobs: dict) -> set[str]:
     return covered
 
 
+# ---------------------------------------------------------------------------
+# D5: a job that opted in to running after its upstream fails, then skips because it reads
+# that upstream's outputs.
+#
+# Found on heygen-com/hyperframes (fixed in PR #5182). The required check
+# "Studio: edit accuracy gate" was written
+#
+#     needs: [changes, studio-edit-accuracy, studio-edit-accuracy-retry]
+#     if: ${{ !cancelled() && needs.changes.outputs.edit_accuracy == 'true' }}
+#
+# `!cancelled()` says "run even when an upstream failed". But when `changes` FAILS its
+# outputs are unset, the comparison is false, the job skips, and a skipped required check
+# reports Success. Four sibling jobs in the same file (build, typecheck, test,
+# test-runtime-contract) were already written `needs.changes.result != 'success' || ...`,
+# and each exits 1 in that case.
+#
+# This is the shape D4 used to own, and D4 was removed at 0 of 18. D5 is not D4 back:
+#
+#   1. It needs a STATUS FUNCTION in the if:. Without one GitHub prepends success(), so a
+#      failed upstream skips the job whatever the rest of the condition says. That skip is
+#      the ordinary "dependents of a failed job are skipped" rule, it is not caused by the
+#      outputs read, and it is the population D1's census found 68% wrong. The plain
+#      change-detection shape (D4_SHAPE in the tests) therefore stays silent.
+#   2. The skip has to be CAUSED by the outputs read. The if: is evaluated twice with the
+#      upstream failed: once with its outputs empty, as GitHub sees them, and once with
+#      them unknown. Only "false with empty outputs, not provably false without them" is
+#      reported, so `!= 'false'` (empty runs the job) and `success() && ...` are silent.
+#   3. Any read of that upstream's result in the if:, by name, wildcard or toJSON(needs),
+#      means the author consulted the conclusion, and the job is not reported.
+#   4. Like D1, it is only REPORTED with --repo, when the job is a required check. The CLI
+#      enforces that; this function reports the structure.
+#
+# What the file cannot say is whether another required check fails closed on the same
+# upstream. On hyperframes four did: build, typecheck, test, and test-runtime-contract
+# each exit 1 when `changes` did not succeed, so the skipped gate was a dead required
+# CHECK but not a merge hole. Jobs in the same workflow that need the upstream and read
+# its result are recorded as `guards` so the CLI can say which case it is, instead of the
+# finding claiming more than it knows.
+
+# A failed job still PUBLISHES its outputs: they are evaluated at the end of the job, so
+# whatever its finished steps wrote is there, and only values from steps that never ran
+# are missing. The failure skips the steps AFTER it, unless they opt in with a status
+# function. So an output is only "unset on failure" if the step producing it would skip.
+#
+# microsoft/vscode pr.yml has the hyperframes shape exactly, `ripple` on
+#     !cancelled() && needs.changes.outputs.ripple-changed == 'true'
+# but `ripple-changed` comes from a step that is itself `if: ${{ !cancelled() }}`, so it is
+# written even after an earlier step fails. Reporting that would have been a false positive.
+_STEP_OUTPUT_REF = re.compile(r"steps\.([A-Za-z0-9_\-]+)\.outputs")
+
+
+def _step_runs_after_failure(step) -> bool:
+    """True when this step's own `if:` opts into running after an earlier step failed.
+
+    `always()`, `failure()`, and `!cancelled()` do. `!failure()` and `!always()` do not.
+    Matching the function name inside the negation treated a step that skips on failure as
+    one that still writes.
+    """
+    text = str((step or {}).get("if") or "")
+    if re.search(r"!\s*cancelled\s*\(\s*\)", text):
+        return True
+    stripped = re.sub(r"!\s*(?:always|failure)\s*\(\s*\)", "", text)
+    return bool(re.search(r"\b(?:always|failure)\s*\(\s*\)", stripped))
+
+
+def _outputs_on_failure(upjob: dict):
+    """The `outputs` mapping of a FAILED `upjob`, as the evaluator should see it.
+
+    An output is UNKNOWN when it might still be set: it references no step, any step it
+    references still runs after an earlier failure, or the job calls a reusable workflow
+    whose producing steps live in another file. Otherwise every producer would be skipped
+    and the output is absent (null). A referenced step id that does not exist counts as
+    skipped. Missing keys are null, so do not put a wildcard in the map unless the whole
+    outputs object is unknown.
+    """
+    from .expr import UNKNOWN
+    # The called workflow is not followed. Treating its outputs as empty reported skips
+    # the file cannot show, so the whole outputs object stays unknown and D5 is silent.
+    if upjob.get("uses"):
+        return {"*": UNKNOWN}
+    declared = upjob.get("outputs")
+    if not isinstance(declared, dict):
+        return {}
+    steps = {st.get("id"): st for st in (upjob.get("steps") or [])
+             if isinstance(st, dict) and st.get("id")}
+    out = {}
+    for key, value in declared.items():
+        refs = _STEP_OUTPUT_REF.findall(str(value))
+        if not refs or any(_step_runs_after_failure(steps.get(r)) for r in refs):
+            out[str(key)] = UNKNOWN
+    return out
+
+
+def _status_scenario_failed(up: str, outputs) -> tuple[dict, dict]:
+    """Contexts and status functions for "upstream `up` concluded failure"."""
+    from .expr import UNKNOWN
+    needs = {"*": UNKNOWN, up: {"result": "failure", "outputs": outputs}}
+    return {"needs": needs}, {"always": True, "failure": True, "success": False,
+                              "cancelled": False}
+
+
+def _reads_result_of(text: str, up: str) -> bool:
+    return bool(re.search(rf"needs\.{re.escape(up)}\.result\b", text)
+                or re.search(r"needs\.\*\.result\b|needs\[\s*\*\s*\]", text)
+                or _NEEDS_WHOLE_CONTEXT.search(text))
+
+
+def _skips_when_upstream_fails(cond, up: str, upjob: dict | None = None) -> bool | None:
+    """True when this if: is provably false after `up` fails, BECAUSE its outputs are empty.
+
+    None when the expression could not be parsed or evaluated to a definite answer.
+    """
+    from . import expr as E
+    s = E.strip_wrapper(cond)
+    if s is None or not s:
+        return None
+    try:
+        tree = E.parse(s)
+    except E.ParseError:
+        return None
+    if not (E.calls(tree) & set(E.STATUS_FUNCTIONS)):
+        # GitHub's implicit success() would skip on ANY upstream failure. Not D5's question.
+        return False
+    ctx, st = _status_scenario_failed(up, _outputs_on_failure(upjob or {}))
+    empty = E.truthy(E.evaluate(tree, ctx, st))
+    if empty is not False:
+        return False if empty is True else None
+    ctx_u, st_u = _status_scenario_failed(up, E.UNKNOWN)
+    unknown_outputs = E.truthy(E.evaluate(tree, ctx_u, st_u))
+    return unknown_outputs is not False
+
+
+def d5_outputs_skip_on_upstream_failure(jobs: dict, doc: dict | None = None) -> list[Finding]:
+    """A job that runs after upstream failure in principle, but skips because it reads the
+    failed upstream's (now empty) outputs. A skipped job reports Success."""
+    found = []
+    for name, job in jobs.items():
+        if not isinstance(job, dict):
+            continue
+        cond = job.get("if")
+        if cond is None or _never_runs(cond):
+            continue
+        cond_text = str(cond)
+        for up in _needs_of(job):
+            if not re.search(rf"needs\.{re.escape(up)}\.outputs\b", cond_text):
+                continue
+            if _reads_result_of(cond_text, up):
+                continue
+            upjob = jobs.get(up)
+            # An upstream that never runs cannot fail, and one not in this file is not ours.
+            if not isinstance(upjob, dict) or _never_runs(upjob.get("if")):
+                continue
+            if _skips_when_upstream_fails(cond, up, upjob) is not True:
+                continue
+            guards = tuple(sorted(
+                g for g, gj in jobs.items()
+                if g != name and isinstance(gj, dict) and up in _needs_of(gj)
+                and _runs_like_a_gate(gj.get("if"))
+                and _reads_result_of(_job_blob(gj), up)))
+            note = ""
+            if guards:
+                note = (f" NOTE: {', '.join(repr(g) for g in guards)} also need '{up}' and"
+                        f" read its result; if one of them is required and fails closed, a"
+                        f" failed '{up}' still blocks the merge and this is a dead check"
+                        f" rather than a merge hole.")
+            found.append(Finding(
+                detector="D5",
+                job=name,
+                title="skipped when its upstream fails, reading outputs that are unset",
+                detail=(f"job '{name}' runs after upstream failure ({_status_words(cond_text)}), "
+                        f"but its if: reads needs.{up}.outputs and not needs.{up}.result. If "
+                        f"'{up}' fails its outputs are empty, the condition is false, '{name}' "
+                        f"skips, and a skipped job reports Success." + note),
+                repro=(f"Make a step of '{up}' fail before the step that writes the output. "
+                       f"'{name}' is skipped and its check reports Success. Guard with "
+                       f"needs.{up}.result != 'success' || ..., and fail the job in that case."),
+                upstream=up,
+                guards=guards,
+            ))
+    return found
+
+
+def _status_words(cond_text: str) -> str:
+    words = sorted({m.group(0).replace(" ", "") for m in
+                    re.finditer(r"!\s*cancelled\s*\(\s*\)|\b(?:always|failure)\s*\(\s*\)",
+                                cond_text)})
+    return " / ".join(words) or "a status function"
+
+
 # D4 was REMOVED in 0.1.5, not demoted.
 #
 # It scored 0 defensible findings out of 18 in a pre-registered hand-labelled
@@ -829,7 +1024,8 @@ def _jobs_whose_whole_chain_a_gate_watches(jobs: dict) -> set[str]:
 # every finding it emitted said that job's branch protection was decorative.
 #
 # D4 went on 0 of 18 sampled. D2 goes on 0 of 27 CENSUSED, the whole population.
-DETECTORS = (d1_skippable_upstream, d3_pipe_masked_exit)
+# D5 is new in 1.0.0, see d5_outputs_skip_on_upstream_failure.
+DETECTORS = (d1_skippable_upstream, d3_pipe_masked_exit, d5_outputs_skip_on_upstream_failure)
 
 
 def active_detectors():
