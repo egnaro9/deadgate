@@ -36,6 +36,11 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
 
     root = pathlib.Path(args.path)
+    if not root.is_dir():
+        # A mistyped path is not a clean repository: it scanned nothing. Exiting 0
+        # here let a CI step pointed at the wrong directory stay green forever.
+        print(f"not a directory: {root}", file=sys.stderr)
+        return 2
     files = list(workflows(root))
     if not files:
         print(f"no workflow files under {root}/.github/workflows", file=sys.stderr)
