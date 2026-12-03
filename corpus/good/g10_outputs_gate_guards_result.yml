@@ -1,0 +1,25 @@
+# NEAR MISS of b5: the post-fix shape from heygen-com/hyperframes merge commit c8876431.
+# A failed `changes` makes needs.changes.result != 'success' true, so the gate RUNS instead of
+# skipping, and its own steps decide the check. The happy path is unchanged.
+name: CI
+on: [pull_request]
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      edit_accuracy: ${{ steps.filter.outputs.edit_accuracy }}
+    steps:
+      - run: node scripts/check-no-main-deletions.mjs --base origin/main
+      - id: filter
+        run: echo "edit_accuracy=true" >> "$GITHUB_OUTPUT"
+  studio-edit-accuracy:
+    needs: [changes]
+    if: needs.changes.outputs.edit_accuracy == 'true'
+    runs-on: ubuntu-latest
+    steps: [{run: npm run test:edit-accuracy}]
+  studio-edit-accuracy-gate:
+    name: "Studio: edit accuracy gate"
+    needs: [changes, studio-edit-accuracy]
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.edit_accuracy == 'true') }}
+    runs-on: ubuntu-latest
+    steps: [{run: node ratchet.mjs gate}]

@@ -1,0 +1,181 @@
+# deadgate as a composite GitHub Action.
+#
+# Minimal use, with SARIF uploaded to code scanning:
+#
+#   permissions:
+#     contents: read
+#     security-events: write   # only needed when upload-sarif is 'true'
+#   steps:
+#     - uses: actions/checkout@v4
+#     - uses: egnaro9/deadgate@<tag>
+#
+# Branch protection and the token (`repo` and `gh-token` inputs):
+#   With `repo` set, deadgate makes read-only GET calls through the `gh` CLI to learn which
+#   checks the branch requires, and only then reports D1 and D5. `gh` reads GH_TOKEN, which
+#   this action sets from the `gh-token` input. The default github.token can read rulesets
+#   (GET /repos/{o}/{r}/rules/branches/{b}) but not classic branch protection
+#   (GET /repos/{o}/{r}/branches/{b}/protection), which needs admin. With it the required
+#   set is reported INCOMPLETE and findings can only be escalated, never cleared. To read
+#   classic protection, pass a token belonging to a repository admin with read access to
+#   branch protection. Set `repo: ''` for a fully offline scan (D3 only; D1 and D5 are
+#   counted as not attributable, as in `deadgate .`). The transport self-test reads the
+#   public repository octocat/Hello-World, so `repo` needs api.github.com to be reachable.
+#
+# Exit status: the scan step keeps deadgate's real exit code (0 clean, 1 findings, 2 a
+# workflow file could not be read, the path is not a directory, no workflow files were
+# found, or the API could not be read) and is marked continue-on-error only so the
+# SARIF upload still runs. The last step then fails the action from that recorded outcome:
+# always on exit 2 or on a scan that never wrote an exit code, and on exit 1 when
+# fail-on-findings is 'true'. Pass allow-empty: true to treat a path with no workflow
+# files as clean (exit 0).
+#
+# setup-python changes the Python on PATH for every later step in the caller job.
+# `gh` must be on PATH when `repo` is set. GitHub-hosted runners have it. A self-hosted
+# runner does not, unless the image installed it.
+# upload-sarif fails the job when code scanning cannot accept the file (a fork pull
+# request, or a repository with code scanning turned off). Set upload-sarif to 'false'
+# to scan without uploading.
+#
+# Third-party actions are pinned to full commit SHAs so the action can be listed on the
+# GitHub Marketplace. The comment after each SHA is the release tag that pointed at it.
+
+name: 'deadgate'
+description: 'Find CI checks that cannot fail'
+author: 'Erik Hill'
+
+inputs:
+  path:
+    description: 'Repository root to scan (the directory that contains .github/workflows)'
+    required: false
+    default: '.'
+  repo:
+    description: >-
+      OWNER/NAME whose branch protection resolves D1 and D5 (read-only gh API calls).
+      Set to an empty string for an offline scan.
+    required: false
+    default: '${{ github.repository }}'
+  branch:
+    description: 'Branch to read protection from (default: the repository default branch)'
+    required: false
+    default: ''
+  gh-token:
+    description: >-
+      Token exported as GH_TOKEN for the gh CLI when `repo` is set. Needs read access to
+      the repository; classic branch protection is only readable with admin.
+    required: false
+    default: '${{ github.token }}'
+  format:
+    description: 'Report format: sarif or text'
+    required: false
+    default: 'sarif'
+  sarif-file:
+    description: 'Where to write the SARIF log when format is sarif'
+    required: false
+    default: 'deadgate.sarif'
+  upload-sarif:
+    description: >-
+      Upload the SARIF log to GitHub code scanning with github/codeql-action/upload-sarif.
+      Needs `security-events: write`, and code scanning must be available on the repository.
+    required: false
+    default: 'true'
+  fail-on-findings:
+    description: "Fail the action when deadgate reports findings (exit 1). Exit 2 always fails."
+    required: false
+    default: 'true'
+  allow-empty:
+    description: >-
+      Pass --allow-empty so a path with no workflow files exits 0 instead of 2.
+      Default is false: nothing scanned is not clean.
+    required: false
+    default: 'false'
+  python-version:
+    description: 'Python used to install and run deadgate'
+    required: false
+    default: '3.12'
+
+outputs:
+  exit-code:
+    description: 'deadgate exit code: 0 clean, 1 findings, 2 could not read a workflow or the API, or nothing was scanned'
+    value: ${{ steps.scan.outputs.exit-code }}
+  sarif-file:
+    description: 'Path of the SARIF log, empty when format is text'
+    value: ${{ steps.scan.outputs.sarif-file }}
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      with:
+        python-version: ${{ inputs.python-version }}
+
+    - name: Install deadgate from this action's checkout
+      shell: bash
+      run: python -m pip install --disable-pip-version-check "$GITHUB_ACTION_PATH"
+
+    - name: Run deadgate
+      id: scan
+      # Only so the upload below still runs on exit 1 or 2. The outcome is enforced by the
+      # last step, from this step's recorded exit code.
+      continue-on-error: true
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.gh-token }}
+        DG_PATH: ${{ inputs.path }}
+        DG_REPO: ${{ inputs.repo }}
+        DG_BRANCH: ${{ inputs.branch }}
+        DG_FORMAT: ${{ inputs.format }}
+        DG_SARIF: ${{ inputs.sarif-file }}
+        DG_ALLOW_EMPTY: ${{ inputs.allow-empty }}
+      run: |
+        case "$DG_FORMAT" in
+          sarif|text) ;;
+          *) echo "::error::format must be sarif or text, got '$DG_FORMAT'"; exit 2 ;;
+        esac
+        args=("$DG_PATH" --format "$DG_FORMAT")
+        if [ "$DG_FORMAT" = sarif ]; then
+          args+=(--output "$DG_SARIF")
+        fi
+        if [ -n "$DG_REPO" ]; then args+=(--repo "$DG_REPO"); fi
+        if [ -n "$DG_BRANCH" ]; then args+=(--branch "$DG_BRANCH"); fi
+        if [ "$DG_ALLOW_EMPTY" = true ]; then args+=(--allow-empty); fi
+        # The runner starts bash with -e. Turn it off for one command so its status can be
+        # recorded, then exit with that same status: nothing here changes the result.
+        set +e
+        deadgate "${args[@]}"
+        rc=$?
+        set -e
+        echo "exit-code=$rc" >> "$GITHUB_OUTPUT"
+        # hashFiles() only accepts literal patterns, so it cannot see this input. Record
+        # the path only when the log was actually written; the upload step keys off that.
+        if [ "$DG_FORMAT" = sarif ] && [ -s "$DG_SARIF" ]; then
+          echo "sarif-file=$DG_SARIF" >> "$GITHUB_OUTPUT"
+        fi
+        exit "$rc"
+
+    - name: Upload SARIF to code scanning
+      if: ${{ inputs.upload-sarif == 'true' && inputs.format == 'sarif' && steps.scan.outputs.sarif-file != '' }}
+      uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+      with:
+        sarif_file: ${{ inputs.sarif-file }}
+        category: deadgate
+
+    - name: deadgate reported findings, fail-on-findings is false
+      if: ${{ steps.scan.outputs.exit-code == '1' && inputs.fail-on-findings != 'true' }}
+      shell: bash
+      env:
+        FAIL_ON_FINDINGS: ${{ inputs.fail-on-findings }}
+      run: echo "::warning::deadgate reported findings; not failing because fail-on-findings is '$FAIL_ON_FINDINGS'"
+
+    - name: Fail on deadgate's recorded outcome
+      if: ${{ steps.scan.outcome == 'failure' && (steps.scan.outputs.exit-code != '1' || inputs.fail-on-findings == 'true') }}
+      shell: bash
+      env:
+        RC: ${{ steps.scan.outputs.exit-code }}
+      run: |
+        echo "::error::deadgate exited ${RC:-before recording an exit code}"
+        exit 1
+
+branding:
+  icon: 'shield'
+  color: 'orange'

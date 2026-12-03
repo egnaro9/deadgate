@@ -355,7 +355,8 @@ def test_a_reporting_job_on_always_reports_nothing():
     assert [f.detector for f in _scan(_yaml.safe_load(D2_SHAPE))] == []
 
 
-def test_only_the_two_surviving_detectors_are_registered():
+def test_only_the_surviving_detectors_and_d5_are_registered():
     from deadgate.detectors import active_detectors
     names = sorted(f.__name__ for f in active_detectors())
-    assert names == ["d1_skippable_upstream", "d3_pipe_masked_exit"], names
+    assert names == ["d1_skippable_upstream", "d3_pipe_masked_exit",
+                     "d5_outputs_skip_on_upstream_failure"], names

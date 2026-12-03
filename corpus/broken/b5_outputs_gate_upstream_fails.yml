@@ -1,0 +1,26 @@
+# EXPECT: D5
+# heygen-com/hyperframes ci.yml before PR #5182, reduced. The gate opts in to running after
+# upstream failure with !cancelled(), then reads only the outputs of `changes`. If `changes`
+# FAILS its outputs are unset, the gate skips, and a skipped required check reports Success.
+name: CI
+on: [pull_request]
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      edit_accuracy: ${{ steps.filter.outputs.edit_accuracy }}
+    steps:
+      - run: node scripts/check-no-main-deletions.mjs --base origin/main
+      - id: filter
+        run: echo "edit_accuracy=true" >> "$GITHUB_OUTPUT"
+  studio-edit-accuracy:
+    needs: [changes]
+    if: needs.changes.outputs.edit_accuracy == 'true'
+    runs-on: ubuntu-latest
+    steps: [{run: npm run test:edit-accuracy}]
+  studio-edit-accuracy-gate:
+    name: "Studio: edit accuracy gate"
+    needs: [changes, studio-edit-accuracy]
+    if: ${{ !cancelled() && needs.changes.outputs.edit_accuracy == 'true' }}
+    runs-on: ubuntu-latest
+    steps: [{run: node ratchet.mjs gate}]

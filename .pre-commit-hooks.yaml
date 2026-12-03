@@ -1,0 +1,22 @@
+# pre-commit hook for deadgate. Use from a consumer's .pre-commit-config.yaml:
+#
+#   repos:
+#     - repo: https://github.com/egnaro9/deadgate
+#       rev: <tag>
+#       hooks:
+#         - id: deadgate
+#
+# The hook scans the whole repository's .github/workflows, so filenames are not passed.
+# It never passes --repo, so it makes no network call: D1 and D5 need branch-protection
+# evidence and are counted as not attributable rather than reported, exactly as
+# `deadgate .` does offline. D3 is reported. Exit 1 on findings fails the commit, and
+# exit 2 (a workflow file that does not parse, or no workflow files at all) fails it
+# too. Add `args: [--allow-empty]` in the consumer config to keep the old exit 0 when
+# a scan finds nothing.
+- id: deadgate
+  name: deadgate
+  description: Find CI checks that cannot fail (offline scan of .github/workflows).
+  entry: deadgate
+  language: python
+  pass_filenames: false
+  files: ^\.github/workflows/.*\.ya?ml$
