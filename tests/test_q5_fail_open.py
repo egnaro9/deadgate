@@ -84,5 +84,31 @@ def test_cli_missing_path_is_exit_2(tmp_path, capsys):
     assert main([str(tmp_path / "f")]) == 2
 
 
-def test_cli_dir_without_workflows_still_exit_0(tmp_path):
+def test_cli_dir_without_workflows_exits_2_unless_allow_empty(tmp_path):
+    # v3 (Q5c, D03): exit 0 now needs an explicit --allow-empty; the default is 2.
+    assert main([str(tmp_path), "--allow-empty"]) == 0
+    assert main([str(tmp_path)]) == 2
+
+
+# ---- Q5c (v3): D03, nothing scanned is not clean ----
+
+@pytest.mark.parametrize("layout", [
+    {},                                              # bare repo dir
+    {"README.md": "hi"},                             # D03 as audited
+    {".github/CODEOWNERS": "* @x"},                  # .github without workflows
+    {".github/workflows/README.md": "docs"},         # workflows dir, no yml
+])
+def test_cli_no_workflow_files_is_exit_2(tmp_path, layout):
+    for rel, body in layout.items():
+        (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / rel).write_text(body)
+    assert main([str(tmp_path)]) == 2
+    assert main([str(tmp_path), "--allow-empty"]) == 0
+
+
+def test_cli_clean_workflow_still_exit_0(tmp_path):
+    wf = tmp_path / ".github" / "workflows"
+    wf.mkdir(parents=True)
+    (wf / "ci.yml").write_text("name: ci\non: [push]\njobs:\n  t:\n    runs-on: ubuntu-latest\n"
+                               "    steps:\n      - run: make test\n")
     assert main([str(tmp_path)]) == 0

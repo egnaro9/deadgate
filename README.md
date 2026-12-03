@@ -16,7 +16,9 @@ deadgate .
 ```
 
 Exit code is 1 when there are findings, 0 when clean, and **2 when a workflow file could not
-be parsed**. A file it could not read is never counted as a file with no problems.
+be parsed, the path is not a directory, or no workflow files were found** (`--allow-empty`
+turns the last one back into 0). A file it could not read is never counted as a file with no
+problems, and a scan that found nothing to read is never counted as clean.
 
 ## What it detects
 
@@ -676,7 +678,7 @@ That gap is the lesson worth keeping. The tool was least accurate on the reposit
 BEST CI, which is the worst place for a linter to cry wolf, and no corpus average would have
 surfaced it. The suite passed unchanged through every one of the four, 149 of it through the
 first two fixes and 161 through the second two, so not one of them was covered by anything.
-There are 252 tests now, and CI fails if that number and the suite ever drift apart again.
+There are 257 tests now, and CI fails if that number and the suite ever drift apart again.
 The check used to be `scripts/check_readme_test_count.py` here; four other repositories
 held byte-identical copies of it, so it is now
 [readme-test-count](https://github.com/egnaro9/readme-test-count), installed at a pinned

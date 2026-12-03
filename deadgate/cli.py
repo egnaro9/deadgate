@@ -33,6 +33,9 @@ def main(argv: list[str] | None = None) -> int:
     # BETTER findings and showing the worse ones. It is accepted and ignored so existing
     # invocations do not break.
     ap.add_argument("--all", action="store_true", help=argparse.SUPPRESS)
+    ap.add_argument("--allow-empty", action="store_true",
+                    help="exit 0 instead of 2 when the path holds no workflow files "
+                         "(for a scan over many repositories, some without CI)")
     args = ap.parse_args(argv)
 
     root = pathlib.Path(args.path)
@@ -43,8 +46,12 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     files = list(workflows(root))
     if not files:
+        # Nothing was scanned, so nothing can be reported clean. Exiting 0 here meant
+        # a gate pointed at a checkout without .github/workflows (wrong directory,
+        # sparse checkout, workflows moved) passed forever, the same fail-open as a
+        # missing path. --allow-empty keeps the old answer for callers who want it.
         print(f"no workflow files under {root}/.github/workflows", file=sys.stderr)
-        return 0
+        return 0 if args.allow_empty else 2
 
     prot = None
     jobs_by_file: dict[str, dict] = {}
