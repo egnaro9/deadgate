@@ -7,7 +7,7 @@
 #     security-events: write   # only needed when upload-sarif is 'true'
 #   steps:
 #     - uses: actions/checkout@v4
-#     - uses: egnaro9/deadgate@<tag>
+#     - uses: egnaro9/deadgate@v1
 #
 # Branch protection and the token (`repo` and `gh-token` inputs):
 #   With `repo` set, deadgate makes read-only GET calls through the `gh` CLI to learn which
