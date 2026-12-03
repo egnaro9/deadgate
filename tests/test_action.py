@@ -45,16 +45,23 @@ def test_action_selftest_pins_checkout_and_runs_offline():
     sha = checkout.split("@", 1)[1].split()[0]
     assert re.fullmatch(r"[0-9a-f]{40}", sha), checkout
     calls = [step for step in job["steps"] if step.get("uses") == "./"]
-    assert len(calls) == 2
+    assert len(calls) == 4
     for step in calls:
         assert step["with"]["repo"] == ""
         assert step["with"]["upload-sarif"] == "false"
     assert calls[1]["with"]["path"] == "${{ runner.temp }}/fx"
     assert calls[1]["continue-on-error"] is True
+    assert calls[2]["with"]["path"] == "${{ runner.temp }}/empty-repo"
+    assert calls[2]["continue-on-error"] is True
+    assert calls[3]["with"]["path"] == "${{ runner.temp }}/empty-repo"
+    assert calls[3]["with"]["allow-empty"] == "true"
     check = job["steps"][-1]["run"]
     assert 'test "$CLEAN" = "0"' in check
     assert 'test "$DIRTY" = "1"' in check
     assert 'test "$DIRTY_OUTCOME" = "failure"' in check
+    assert 'test "$EMPTY" = "2"' in check
+    assert 'test "$EMPTY_OUTCOME" = "failure"' in check
+    assert 'test "$ALLOW" = "0"' in check
 
 
 def test_the_scan_script_records_deadgates_status():
@@ -66,3 +73,11 @@ def test_the_scan_script_records_deadgates_status():
     assert 'echo "exit-code=$rc"' in scan["run"]
     assert 'exit "$rc"' in scan["run"]
     assert '[ -s "$DG_SARIF" ]' in scan["run"]
+
+
+def test_scan_script_forwards_allow_empty():
+    scan = next(s for s in _doc()["runs"]["steps"] if s.get("id") == "scan")
+    assert "allow-empty" in _doc()["inputs"]
+    assert _doc()["inputs"]["allow-empty"]["default"] == "false"
+    assert 'if [ "$DG_ALLOW_EMPTY" = true ]; then args+=(--allow-empty); fi' in scan["run"]
+    assert scan["env"]["DG_ALLOW_EMPTY"] == "${{ inputs.allow-empty }}"

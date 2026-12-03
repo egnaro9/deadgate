@@ -70,6 +70,9 @@ def main(argv: list[str] | None = None) -> int:
     # BETTER findings and showing the worse ones. It is accepted and ignored so existing
     # invocations do not break.
     ap.add_argument("--all", action="store_true", help=argparse.SUPPRESS)
+    ap.add_argument("--allow-empty", action="store_true",
+                    help="exit 0 instead of 2 when the path holds no workflow files "
+                         "(for a scan over many repositories, some without CI)")
     ap.add_argument("--format", choices=("text", "sarif"), default="text",
                     help="report format (default: text). sarif writes a SARIF 2.1.0 log "
                          "carrying exactly the findings text mode prints; the human summary "
@@ -102,10 +105,25 @@ def _scan(args, sink) -> int:
             (sink or sys.stdout).write(sarif_out.dumps(log))
         return rc
 
+    if not root.is_dir():
+        # A mistyped path is not a clean repository: it scanned nothing. Exiting 0
+        # here let a CI step pointed at the wrong directory stay green forever.
+        msg = f"not a directory: {root}"
+        print(msg, file=sys.stderr)
+        return finish(2, msg)
     files = list(workflows(root))
     if not files:
-        print(f"no workflow files under {root}/.github/workflows", file=sys.stderr)
-        return finish(0)
+        # Nothing was scanned, so nothing can be reported clean. Exiting 0 here meant
+        # a gate pointed at a checkout without .github/workflows (wrong directory,
+        # sparse checkout, workflows moved) passed forever, the same fail-open as a
+        # missing path. --allow-empty keeps the old answer for callers who want it.
+        # SARIF and the Action go through this same path, so they cannot report
+        # "clean" either when nothing was read.
+        msg = f"no workflow files under {root}/.github/workflows"
+        print(msg, file=sys.stderr)
+        if args.allow_empty:
+            return finish(0)
+        return finish(2, msg)
 
     prot = None
     jobs_by_file: dict[str, dict] = {}

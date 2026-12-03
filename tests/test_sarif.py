@@ -171,6 +171,27 @@ def test_unreadable_file_exits_2_with_a_failed_invocation(tmp_path, capsys):
 
 
 def test_no_workflows_is_an_empty_log(tmp_path, capsys):
+    # Nothing scanned is not clean, in SARIF as in text: exit 2, empty results,
+    # and a failed invocation so a code-scanning upload cannot look like a pass.
     rc, log, _ = _sarif(capsys, [str(tmp_path)])
+    assert rc == 2
+    run = log["runs"][0]
+    assert run["results"] == []
+    assert run["invocations"][0]["executionSuccessful"] is False
+    assert "no workflow files" in run["invocations"][0]["toolExecutionNotifications"][0]["message"]["text"]
+
+
+def test_no_workflows_allow_empty_is_a_successful_empty_log(tmp_path, capsys):
+    rc, log, _ = _sarif(capsys, [str(tmp_path), "--allow-empty"])
     assert rc == 0
     assert log["runs"][0]["results"] == []
+    assert log["runs"][0]["invocations"][0]["executionSuccessful"] is True
+
+
+def test_missing_path_exits_2_with_a_failed_invocation(tmp_path, capsys):
+    rc, log, _ = _sarif(capsys, [str(tmp_path / "no-such-dir")])
+    assert rc == 2
+    run = log["runs"][0]
+    assert run["results"] == []
+    assert run["invocations"][0]["executionSuccessful"] is False
+    assert "not a directory" in run["invocations"][0]["toolExecutionNotifications"][0]["message"]["text"]

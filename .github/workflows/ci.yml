@@ -60,13 +60,37 @@ jobs:
           path: ${{ runner.temp }}/fx
           repo: ''
           upload-sarif: 'false'
+      - name: Plant a tree with no workflow files
+        run: mkdir -p "$RUNNER_TEMP/empty-repo"
+      - name: Empty tree must fail closed
+        id: empty
+        continue-on-error: true
+        uses: ./
+        with:
+          path: ${{ runner.temp }}/empty-repo
+          repo: ''
+          upload-sarif: 'false'
+      - name: Empty tree with allow-empty is clean
+        id: allow_empty
+        uses: ./
+        with:
+          path: ${{ runner.temp }}/empty-repo
+          repo: ''
+          upload-sarif: 'false'
+          allow-empty: 'true'
       - name: Check outcomes
         env:
           CLEAN: ${{ steps.clean.outputs.exit-code }}
           DIRTY: ${{ steps.dirty.outputs.exit-code }}
           DIRTY_OUTCOME: ${{ steps.dirty.outcome }}
+          EMPTY: ${{ steps.empty.outputs.exit-code }}
+          EMPTY_OUTCOME: ${{ steps.empty.outcome }}
+          ALLOW: ${{ steps.allow_empty.outputs.exit-code }}
         run: |
-          echo "clean=$CLEAN dirty=$DIRTY dirty_outcome=$DIRTY_OUTCOME"
+          echo "clean=$CLEAN dirty=$DIRTY dirty_outcome=$DIRTY_OUTCOME empty=$EMPTY empty_outcome=$EMPTY_OUTCOME allow=$ALLOW"
           test "$CLEAN" = "0"
           test "$DIRTY" = "1"
           test "$DIRTY_OUTCOME" = "failure"
+          test "$EMPTY" = "2"
+          test "$EMPTY_OUTCOME" = "failure"
+          test "$ALLOW" = "0"

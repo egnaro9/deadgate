@@ -132,6 +132,13 @@ def _job_blob(job) -> str:
     this, the lesson is that the expression can live anywhere the schema allows.
     """
     import json as _json
+    if isinstance(job, dict):
+        # `name:` (job or step) is a display label and is never evaluated, so a label
+        # that merely MENTIONS needs.X.result must not count as reading it.
+        job = {k: v for k, v in job.items() if k != "name"}
+        if isinstance(job.get("steps"), list):
+            job["steps"] = [{k: v for k, v in s.items() if k != "name"} if isinstance(s, dict)
+                            else s for s in job["steps"]]
     try:
         return _json.dumps(job, default=str)
     except Exception:
@@ -619,8 +626,96 @@ def _shell_sets_pipefail(step: dict, job: dict, doc: dict | None) -> bool:
                   ((doc or {}).get("defaults") or {}).get("run") or {}):
         shell = scope.get("shell") if isinstance(scope, dict) else None
         if shell:
-            return "pipefail" in str(shell)
+            # Only options BEFORE the {0} placeholder configure the shell; anything
+            # after it is an argument to the script, so `bash -e {0} # pipefail`
+            # does NOT set pipefail, though the substring test said it did.
+            return bool(_PIPEFAIL_OPT.search(str(shell).split("{0}", 1)[0]))
     return False
+
+
+# `-o pipefail`, or a clustered short-option group ending in o: `-eo pipefail`.
+_PIPEFAIL_OPT = re.compile(r"(?:^|\s)-[A-Za-z]*o\s+pipefail(?=\s|$)")
+
+
+def _split_commands(line: str) -> list[str]:
+    """Top-level simple commands of one logical line, split at `;` and `&&`.
+
+    Quotes and $( ) / ( ) nesting are respected, and an unquoted `#` at the start
+    of a word ends the line (a comment). `||` is NOT a split point: `cmd | tee x ||
+    true` is an author deliberately ignoring the status and stays one command.
+    A leading then/do/else keyword is dropped, so the body of a one-line `if` is
+    judged as the command it is rather than as part of the condition.
+    """
+    out, buf, i, n = [], [], 0, len(line)
+    stack: list = []            # open contexts: '"' (double quote) or '(' (paren / $( )
+    while i < n:
+        ch = line[i]
+        top = stack[-1] if stack else None
+        if ch == "\\" and i + 1 < n:
+            buf.append(line[i:i + 2]); i += 2; continue
+        if top == '"':
+            if ch == '"':
+                stack.pop()
+            elif line.startswith("$(", i):
+                stack.append("("); buf.append("$("); i += 2; continue
+            buf.append(ch); i += 1; continue
+        if ch == "'":
+            j = line.find("'", i + 1)
+            j = n - 1 if j == -1 else j
+            buf.append(line[i:j + 1]); i = j + 1; continue
+        if ch == '"':
+            stack.append('"')
+        elif ch == "(":
+            stack.append("(")
+        elif ch == ")":
+            if top == "(":
+                stack.pop()
+        elif not stack and ch == "#" and (i == 0 or line[i - 1] in " \t;&|"):
+            break
+        elif not stack and (ch == ";" or line.startswith("&&", i)):
+            out.append("".join(buf)); buf = []
+            i += 1 if ch == ";" else 2
+            continue
+        buf.append(ch); i += 1
+    out.append("".join(buf))
+    cmds = []
+    for c in out:
+        c = re.sub(r"^\s*(?:then|do|else)\s+", "", c).strip()
+        if c and c not in ("fi", "done", "then", "do", "else", "esac"):
+            cmds.append(c)
+    return cmds
+
+
+def _drop_pipefail_subshells(cmd: str) -> str:
+    """Blank every $( ) body that turns pipefail on for itself.
+
+    `have=$(set -o pipefail; curl ... | sha256sum)` scopes pipefail to the
+    substitution on purpose (the pristine whole-body regex accepted it, and a
+    real workflow on this box is written exactly so); its pipe is covered and must
+    not be judged as masked once pipefail is read as ordered state."""
+    for body in _substitution_bodies(cmd):
+        on = False
+        for c in _split_commands(body):
+            t = _pipefail_toggle(c)
+            if t is not None:
+                on = t
+            elif "|" in c and "||" not in c:
+                break
+        if on:
+            cmd = cmd.replace("$(" + body + ")", "$(true)")
+    return cmd
+
+
+def _pipefail_toggle(cmd: str):
+    """True / False when this simple command is a `set` that turns pipefail on / off."""
+    if not re.match(r"set\s", cmd):
+        return None
+    toks = cmd.split()
+    state = None
+    for a, b in zip(toks, toks[1:]):
+        if b == "pipefail" and re.fullmatch(r"[-+][A-Za-z]*o", a):
+            state = a[0] == "-"
+    return state
 
 
 def d3_pipe_masked_exit(jobs: dict, doc: dict | None = None) -> list[Finding]:
@@ -640,8 +735,6 @@ def d3_pipe_masked_exit(jobs: dict, doc: dict | None = None) -> list[Finding]:
             if not run or "|" not in str(run):
                 continue
             body = str(run)
-            if re.search(r"set\s+[-a-z]*o?\s*[-a-z]*pipefail|set\s+-o\s+pipefail", body):
-                continue
             # pipefail set on the shell line counts too: `shell: bash -eo pipefail {0}` on
             # the step, or `defaults.run.shell` on the job or the workflow. The first
             # version read only the run: body and flagged a step whose own comment
@@ -653,9 +746,23 @@ def d3_pipe_masked_exit(jobs: dict, doc: dict | None = None) -> list[Finding]:
             # pipelines reported whichever came first.
             seen_here: set = set()
             reported_here = False
-            for line in _logical_lines(body):
-                line = line.strip()
-                if "|" not in line or line.startswith("#") or "||" in line:
+            # pipefail is STATE, read in order: it covers only the commands after the
+            # `set` that enables it, and `set +o pipefail` turns it off again. The old
+            # whole-body regex matched it in a comment, in an echo string, after the
+            # pipe, and after it had been disabled, and suppressed the step each time.
+            pipefail_on = False
+            commands = []
+            for logical in _logical_lines(body):
+                if logical.strip().startswith("#"):
+                    continue
+                for cmd in _split_commands(logical.strip()):
+                    t = _pipefail_toggle(cmd)
+                    if t is not None:
+                        pipefail_on = t
+                    elif not pipefail_on:
+                        commands.append(_drop_pipefail_subshells(cmd))
+            for line in commands:
+                if "|" not in line or "||" in line:
                     continue
                 if _CONDITION_LINE.search(line) or _ONLY_PRINTED.search(line):
                     continue

@@ -22,10 +22,12 @@
 #   public repository octocat/Hello-World, so `repo` needs api.github.com to be reachable.
 #
 # Exit status: the scan step keeps deadgate's real exit code (0 clean, 1 findings, 2 a
-# workflow file or the API could not be read) and is marked continue-on-error only so the
+# workflow file could not be read, the path is not a directory, no workflow files were
+# found, or the API could not be read) and is marked continue-on-error only so the
 # SARIF upload still runs. The last step then fails the action from that recorded outcome:
 # always on exit 2 or on a scan that never wrote an exit code, and on exit 1 when
-# fail-on-findings is 'true'.
+# fail-on-findings is 'true'. Pass allow-empty: true to treat a path with no workflow
+# files as clean (exit 0).
 #
 # setup-python changes the Python on PATH for every later step in the caller job.
 # `gh` must be on PATH when `repo` is set. GitHub-hosted runners have it. A self-hosted
@@ -80,6 +82,12 @@ inputs:
     description: "Fail the action when deadgate reports findings (exit 1). Exit 2 always fails."
     required: false
     default: 'true'
+  allow-empty:
+    description: >-
+      Pass --allow-empty so a path with no workflow files exits 0 instead of 2.
+      Default is false: nothing scanned is not clean.
+    required: false
+    default: 'false'
   python-version:
     description: 'Python used to install and run deadgate'
     required: false
@@ -87,7 +95,7 @@ inputs:
 
 outputs:
   exit-code:
-    description: 'deadgate exit code: 0 clean, 1 findings, 2 could not read a workflow or the API'
+    description: 'deadgate exit code: 0 clean, 1 findings, 2 could not read a workflow or the API, or nothing was scanned'
     value: ${{ steps.scan.outputs.exit-code }}
   sarif-file:
     description: 'Path of the SARIF log, empty when format is text'
@@ -118,6 +126,7 @@ runs:
         DG_BRANCH: ${{ inputs.branch }}
         DG_FORMAT: ${{ inputs.format }}
         DG_SARIF: ${{ inputs.sarif-file }}
+        DG_ALLOW_EMPTY: ${{ inputs.allow-empty }}
       run: |
         case "$DG_FORMAT" in
           sarif|text) ;;
@@ -129,6 +138,7 @@ runs:
         fi
         if [ -n "$DG_REPO" ]; then args+=(--repo "$DG_REPO"); fi
         if [ -n "$DG_BRANCH" ]; then args+=(--branch "$DG_BRANCH"); fi
+        if [ "$DG_ALLOW_EMPTY" = true ]; then args+=(--allow-empty); fi
         # The runner starts bash with -e. Turn it off for one command so its status can be
         # recorded, then exit with that same status: nothing here changes the result.
         set +e
