@@ -615,22 +615,60 @@ def _logical_lines(body: str):
         yield buf
 
 
-def _shell_sets_pipefail(step: dict, job: dict, doc: dict | None) -> bool:
-    """True when the shell that will run this step was started with pipefail.
+def _effective_shell(step: dict, job: dict, doc: dict | None):
+    """The shell: line GitHub will use for this step, or None when none is set.
 
-    GitHub resolves the shell from the step, then the job's defaults.run, then the
-    workflow's defaults.run. Only a shell line that names pipefail counts: a bare
-    `shell: bash` is still `bash -e {0}` with no pipefail.
+    GitHub resolves it from the step, then the job's defaults.run, then the
+    workflow's defaults.run.
     """
     for scope in (step, (job.get("defaults") or {}).get("run") or {},
                   ((doc or {}).get("defaults") or {}).get("run") or {}):
         shell = scope.get("shell") if isinstance(scope, dict) else None
         if shell:
-            # Only options BEFORE the {0} placeholder configure the shell; anything
-            # after it is an argument to the script, so `bash -e {0} # pipefail`
-            # does NOT set pipefail, though the substring test said it did.
-            return bool(_PIPEFAIL_OPT.search(str(shell).split("{0}", 1)[0]))
-    return False
+            return str(shell).strip()
+    return None
+
+
+def _shell_sets_pipefail(step: dict, job: dict, doc: dict | None) -> bool:
+    """True when the shell that will run this step was started with pipefail.
+
+    A BARE `shell: bash` counts: the runner expands it to
+    `bash --noprofile --norc -e -o pipefail {0}` (actions/runner
+    src/Runner.Worker/Handlers/ScriptHandlerHelpers.cs, and the shell table in
+    GitHub's workflow syntax docs). Only an UNSPECIFIED shell on Linux or macOS is
+    `bash -e {0}` with no pipefail. 1.0.0 had this backwards and flagged safe steps.
+    A custom template counts only when it names pipefail as an option.
+    """
+    shell = _effective_shell(step, job, doc)
+    if shell is None:
+        return False
+    if shell == "bash":
+        return True
+    # Only options BEFORE the {0} placeholder configure the shell; anything
+    # after it is an argument to the script, so `bash -e {0} # pipefail`
+    # does NOT set pipefail, though the substring test said it did.
+    return bool(_PIPEFAIL_OPT.search(shell.split("{0}", 1)[0]))
+
+
+# A child shell given a script that pipes and does not set pipefail itself.
+_NESTED_SHELL_PIPE = re.compile(
+    r"""\b(?:ba)?sh\s+-c\s+(?:"(?:(?!pipefail)[^"])*\|(?:(?!pipefail)[^"])*"|'(?:(?!pipefail)[^'])*\|(?:(?!pipefail)[^'])*')""")
+
+
+def _runs_powershell(step: dict, job: dict, doc: dict | None) -> bool:
+    """True when the step runs under pwsh or powershell. There a pipe into a cmdlet
+    does not hide a native command's exit code: the runner appends
+    `if ((Test-Path -LiteralPath variable:\\LASTEXITCODE)) { exit $LASTEXITCODE }`.
+    That is an explicit pwsh/powershell shell, or no shell at all on a job whose
+    literal runs-on names Windows (pwsh is the default there). A matrix-driven
+    runs-on is not resolved, so those steps are still judged as bash."""
+    shell = _effective_shell(step, job, doc)
+    if shell is not None:
+        return shell.split()[0].lower() in ("pwsh", "powershell")
+    runs_on = job.get("runs-on")
+    labels = runs_on if isinstance(runs_on, list) else [runs_on]
+    return any(isinstance(l, str) and "${{" not in l and "windows" in l.lower()
+               for l in labels)
 
 
 # `-o pipefail`, or a clustered short-option group ending in o: `-eo pipefail`.
@@ -739,7 +777,10 @@ def d3_pipe_masked_exit(jobs: dict, doc: dict | None = None) -> list[Finding]:
             # the step, or `defaults.run.shell` on the job or the workflow. The first
             # version read only the run: body and flagged a step whose own comment
             # explained why its shell: line set pipefail (agent-graph ci.yml, 2026-10-12).
-            if _shell_sets_pipefail(step, job, doc):
+            # A pipefail shell (a bare `shell: bash` included) starts the step with
+            # pipefail ON; `set +o pipefail` can still turn it off below.
+            outer_pipefail = _shell_sets_pipefail(step, job, doc)
+            if _runs_powershell(step, job, doc):
                 continue
             # One finding per DISTINCT pipeline in a step, not one per step. The old
             # `break` capped a step at a single finding, so a step with two masked
@@ -750,7 +791,7 @@ def d3_pipe_masked_exit(jobs: dict, doc: dict | None = None) -> list[Finding]:
             # `set` that enables it, and `set +o pipefail` turns it off again. The old
             # whole-body regex matched it in a comment, in an echo string, after the
             # pipe, and after it had been disabled, and suppressed the step each time.
-            pipefail_on = False
+            pipefail_on = outer_pipefail
             commands = []
             for logical in _logical_lines(body):
                 if logical.strip().startswith("#"):
@@ -759,7 +800,10 @@ def d3_pipe_masked_exit(jobs: dict, doc: dict | None = None) -> list[Finding]:
                     t = _pipefail_toggle(cmd)
                     if t is not None:
                         pipefail_on = t
-                    elif not pipefail_on:
+                    elif not pipefail_on or _NESTED_SHELL_PIPE.search(cmd):
+                        # A child `bash -c "a | b"` starts WITHOUT pipefail whatever the
+                        # parent has: numpy linux.yml custom_checks runs
+                        # `bash -c "! vulture ... | grep ..."` under a workflow default of bash.
                         commands.append(_drop_pipefail_subshells(cmd))
             for line in commands:
                 if "|" not in line or "||" in line:
@@ -789,10 +833,11 @@ def d3_pipe_masked_exit(jobs: dict, doc: dict | None = None) -> list[Finding]:
                         job=name,
                         title="exit status masked by a pipe",
                         detail=(f"step '{label}' in job '{name}' ends a pipeline with "
-                                f"'{tail[0]}' and does not set pipefail. The step's status is "
-                                f"{tail[0]}'s, so a failure upstream of the pipe passes."),
-                        repro=(f"Make the command before '| {tail[0]}' fail. The step still "
-                               f"succeeds. Add 'set -o pipefail' and it fails correctly."),
+                                f"'{tail[0]}' and does not set pipefail. The pipeline's status is "
+                                f"{tail[0]}'s, so a failure upstream of the pipe is not seen and "
+                                f"does not stop the step."),
+                        repro=(f"Make the command before '| {tail[0]}' fail. That line still "
+                               f"succeeds and the step carries on. Add 'set -o pipefail' and it fails correctly."),
                     ))
                     # One finding per step, still. The `break` was blamed for hiding a
                     # real inner pipeline behind a benign outer one, but that was the
