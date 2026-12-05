@@ -597,38 +597,86 @@ def _tail_is_a_content_assertion(segment: str) -> bool:
 #   - The pipeline must be the WHOLE command, not inside `$( )`, backticks or `<( )`, so
 #     its output is not captured into a variable.
 #   - Every later stage is a pure filter. `tee` (writes a file), `xargs` (runs commands),
-#     `sed -i`, `sort -o` and awk `system(` are out, and so is any redirect other than `2>&1`, `>&2` or into
-#     /dev/null, so nothing lands in a file, $GITHUB_OUTPUT, $GITHUB_ENV or the summary.
+#     `sed` and `awk` (both can write or run commands) and `sort -o` (any option cluster
+#     containing `o`) are out, and so is any redirect other than `2>&1`, `>&2` or into
+#     the exact path /dev/null, so nothing lands in a file, $GITHUB_OUTPUT, $GITHUB_ENV or
+#     the summary. A last-stage grep is out too: its exit status is a check.
 _DIAGNOSTIC_HEAD = re.compile(
     r"^(?:lsof|df|ps|fc-cache|free|nproc|uptime|vmstat|ulimit)(?:\s|$)"
     r"|^(?:env|printenv)\s*$")
-_PURE_FILTERS = {"grep", "head", "tail", "wc", "sort", "cut", "tr", "awk", "sed", "column"}
-_HARMLESS_REDIRECT = re.compile(r"\d?>&\d|\d?>\s*/dev/null")
+# Filters that can only read stdin and print. `sed` and `awk` are NOT here: `sed` can write
+# (`w`, `e`, `-i`, `-Ei`) and awk can run commands (`system`, `getline`, `print | "cmd"`).
+# `grep` is allowed only before the last stage, since as the last stage its exit status
+# (1 for no match) is a check. None of the silenced corpus findings used sed or awk, so they
+# stay flagged rather than being parsed for safety.
+_PURE_FILTERS = {"head", "tail", "wc", "sort", "cut", "tr", "column"}
+# `2>&1`, `>&2`, `>/dev/null`, `2>/dev/null`, `&>/dev/null`. The /dev/null path must be
+# EXACT: `> /dev/null.log` is a file.
+_HARMLESS_REDIRECT = re.compile(r"(?:\d|&)?>&\d(?![\w.\-/])|(?:\d|&)?>\s*/dev/null(?![\w.\-/])")
+
+
+def _skeleton(c: str) -> str | None:
+    """`c` with every quoted span (quotes included) blanked to `_`, same length, so structure
+    can be read without quoted text counting. None when a quote is left open."""
+    out = []
+    i, n = 0, len(c)
+    while i < n:
+        ch = c[i]
+        if ch == "\\":
+            out.append("__"[: min(2, n - i)])
+            i += 2
+            continue
+        if ch in "'\"":
+            j = i + 1
+            while j < n and c[j] != ch:
+                j += 2 if (ch == '"' and c[j] == "\\") else 1
+            if j >= n:
+                return None
+            out.append("_" * (j - i + 1))
+            i = j + 1
+            continue
+        out.append(ch)
+        i += 1
+    return "".join(out)[:n]
 
 
 def _is_diagnostic_print(command: str) -> bool:
     """True when the whole command is `<system inspection> | <filters>` printed to the log."""
     c = command.strip()
-    if any(t in c for t in ("$(", "`", "<(", ">(")) or c.endswith("&"):
+    if any(t in c for t in ("$(", "`", "<(", ">(", "\n")):
         return False
-    if ">" in _HARMLESS_REDIRECT.sub("", c):
+    sk = _skeleton(c)
+    if sk is None:
         return False
-    stages = [st.strip() for st in c.split("|")]
+    # Redirects: only the harmless ones may remain, then nothing that backgrounds, chains,
+    # reads a file or heredoc, groups, or writes (`&`, `&&`, `;`, `<`, `>`, `>|`, `(`, `{`).
+    bare = _HARMLESS_REDIRECT.sub(lambda m: "_" * len(m.group(0)), sk)
+    if re.search(r"[&;<>(){}]", bare):
+        return False
+    cuts = [m.start() for m in re.finditer(r"\|", bare)]
+    stages, prev = [], 0
+    for k in cuts + [len(c)]:
+        stages.append(c[prev:k].strip())
+        prev = k + 1
     if len(stages) < 2 or any(not st for st in stages):
         return False
     head = re.sub(r"\s*\d?>&\d\s*$", "", stages[0]).strip()
     if not _DIAGNOSTIC_HEAD.match(head):
         return False
-    for st in stages[1:]:
+    for pos, st in enumerate(stages[1:], 1):
         words = st.split()
-        if words[0] not in _PURE_FILTERS:
+        # grep is fine in the MIDDLE: it reads and prints. As the last stage its exit
+        # status (1 for no match) is itself a check, so it is not a plain filter there.
+        mid_grep = words[0] == "grep" and pos < len(stages) - 1
+        if words[0] not in _PURE_FILTERS and not mid_grep:
             return False
-        if words[0] == "sed" and any(w.startswith("-i") or w.startswith("--in-place") for w in words[1:]):
-            return False
-        if words[0] == "sort" and any(w.startswith("-o") or w.startswith("--output") for w in words[1:]):
-            return False
-        if words[0] == "awk" and "system(" in st:
-            return False
+        if words[0] == "sort":
+            for w in words[1:]:
+                if w.startswith("--"):
+                    if w.startswith(("--output", "--compress-program")):
+                        return False
+                elif w.startswith("-") and "o" in w:
+                    return False   # `-o`, and clusters like `-uo out` or `-ro`
     return True
 
 
@@ -664,17 +712,24 @@ def _logical_lines(body: str):
         yield buf
 
 
+def _defaults_run(container) -> dict:
+    """`defaults.run` of a job or workflow, or {} when it is absent or not a mapping
+    (`defaults: 5` is invalid YAML for GitHub but must not crash the scan)."""
+    d = container.get("defaults") if isinstance(container, dict) else None
+    r = d.get("run") if isinstance(d, dict) else None
+    return r if isinstance(r, dict) else {}
+
+
 def _effective_shell(step: dict, job: dict, doc: dict | None):
     """The shell: line GitHub will use for this step, or None when none is set.
 
     GitHub resolves it from the step, then the job's defaults.run, then the
     workflow's defaults.run.
     """
-    for scope in (step, (job.get("defaults") or {}).get("run") or {},
-                  ((doc or {}).get("defaults") or {}).get("run") or {}):
+    for scope in (step, _defaults_run(job), _defaults_run(doc)):
         shell = scope.get("shell") if isinstance(scope, dict) else None
-        if shell:
-            return str(shell).strip()
+        if isinstance(shell, str) and shell.strip():
+            return shell.strip()
     return None
 
 
@@ -705,17 +760,20 @@ _NESTED_SHELL_PIPE = re.compile(
 
 
 def _runs_powershell(step: dict, job: dict, doc: dict | None) -> bool:
-    """True when the step runs under pwsh or powershell. There a pipe into a cmdlet
-    does not hide a native command's exit code: the runner appends
-    `if ((Test-Path -LiteralPath variable:\\LASTEXITCODE)) { exit $LASTEXITCODE }`.
-    That is an explicit pwsh/powershell shell, or no shell at all on a job whose
-    runs-on names Windows (pwsh is the default there). runs-on is either literal, or
-    exactly `${{ matrix.<key> }}` where EVERY value the matrix can give that key is a
-    Windows runner (see `_matrix_runner_values`). Anything else, including a matrix
-    with one non-Windows or unresolvable value, is still judged as bash."""
+    """True when the step runs under pwsh or powershell. That is an explicit pwsh/powershell
+    shell, or no shell at all on a job whose runs-on names Windows (pwsh is the default
+    there). runs-on is either literal, or exactly `${{ matrix.<key> }}` where EVERY value
+    the matrix can give that key is a Windows runner (see `_matrix_runner_values`).
+    Anything else, including a matrix with one non-Windows or unresolvable value, is still
+    judged as bash.
+
+    This alone does NOT make a pipeline safe. The runner appends
+    `if ((Test-Path -LiteralPath variable:\\LASTEXITCODE)) { exit $LASTEXITCODE }`, so the
+    step's status is the LAST native command's code. See `_pwsh_keeps_exit_code`."""
     shell = _effective_shell(step, job, doc)
     if shell is not None:
-        return shell.split()[0].lower() in ("pwsh", "powershell")
+        words = shell.split()
+        return bool(words) and words[0].lower() in ("pwsh", "powershell")
     runs_on = job.get("runs-on")
     if isinstance(runs_on, str):
         m = _MATRIX_RUNS_ON.fullmatch(runs_on.strip())
@@ -725,17 +783,77 @@ def _runs_powershell(step: dict, job: dict, doc: dict | None) -> bool:
     return _names_windows(runs_on)
 
 
+_NOT_WINDOWS_LABEL = re.compile(r"linux|ubuntu|macos|darwin|\bmac\b|osx", re.I)
+
+
 def _names_windows(runs_on) -> bool:
-    """1.0.1's literal rule: a runs-on label (or one label in a list) names Windows."""
-    labels = runs_on if isinstance(runs_on, list) else [runs_on]
-    return any(isinstance(l, str) and "${{" not in l and "windows" in l.lower()
-               for l in labels)
+    """A runs-on (a label, or a list of labels for ONE runner) names a Windows runner.
+
+    A label must say windows and none may say Linux or macOS: `[self-hosted, linux,
+    windows-cross-build]` is a Linux runner that builds for Windows, and treating it as
+    Windows would hide its pipelines. 1.0.1 matched the substring alone."""
+    labels = [l for l in (runs_on if isinstance(runs_on, list) else [runs_on])
+              if isinstance(l, str)]
+    if any(_NOT_WINDOWS_LABEL.search(l) for l in labels):
+        return False
+    return any("${{" not in l and "windows" in l.lower() for l in labels)
+
+
+# Under pwsh a pipe into one of these does not reset `$LASTEXITCODE`: they are cmdlets or
+# aliases (`tee` is Tee-Object, `sort` is Sort-Object). Every other tail, `head`, `grep`,
+# `findstr` and the rest, is a native program, and its exit code replaces the real one.
+_PWSH_TAILS_KEEP_EXIT = {"tee", "sort"}
+_PWSH_CMDLET = re.compile(
+    r"(?:get|set|new|remove|add|out|write|select|sort|where|foreach|test|measure|format|"
+    r"join|resolve|copy|move|clear|import|export|convertto|convertfrom|compare|start-sleep|"
+    r"tee|push|pop)-[a-z]+$", re.I)
+_PWSH_ALIAS = {"echo", "cd", "sl", "cat", "type", "mkdir", "md", "rm", "del", "ri", "cp",
+               "copy", "mv", "move", "ls", "dir", "gci", "pwd", "sv", "sc", "ac", "gc", "%",
+               "?", "ft", "fl", "select", "where", "foreach", "ni", "tee", "sort", "write",
+               "sleep", "clear", "cls", "rvpa", "gl", "gi", "si", "ii"}
+
+
+def _pwsh_may_run_native(cmd: str) -> bool:
+    """Could this command leave a different `$LASTEXITCODE`? True unless it is clearly a
+    cmdlet, a known alias, or a plain assignment of a literal. Unknown means native, so the
+    answer errs toward keeping a finding."""
+    c = cmd.strip()
+    if not c or c.startswith("#"):
+        return False
+    m = re.match(r"\$[\w:{}.]+\s*[+\-*/]?=\s*(.*)$", c, re.S)
+    if m:
+        rhs = m.group(1).strip()
+        if not rhs or (rhs[0] in "\"'$@0123456789" and "(" not in rhs):
+            return False
+        c = rhs
+    c = re.sub(r"^[&.]\s+", "", c)
+    first = c.split(None, 1)[0].strip("'\"")
+    if first.lower() in _PWSH_ALIAS or _PWSH_CMDLET.match(first):
+        # a cmdlet whose argument pipes into a native program is still caught, because
+        # the pipeline is split into commands by the caller and each is judged
+        return "|" in c and _pwsh_may_run_native(c.rsplit("|", 1)[1])
+    return True
+
+
+def _pwsh_keeps_exit_code(commands: list[str], idx: int, filt: str) -> bool:
+    """True when the pipeline in `commands[idx]`, ending in `filt`, still decides the step's
+    status under pwsh: the tail is a cmdlet or alias that leaves `$LASTEXITCODE` alone, and
+    no later command in the script could be a native program that overwrites it (or the script
+    reads `$LASTEXITCODE` first)."""
+    if filt not in _PWSH_TAILS_KEEP_EXIT:
+        return False
+    for later in commands[idx + 1:]:
+        if "lastexitcode" in later.lower():
+            return True   # the script reads the code before anything can replace it
+        if _pwsh_may_run_native(later):
+            return False
+    return True
 
 
 # `runs-on: ${{ matrix.os }}` and nothing else. `matrix.cfg.os` is allowed: the key path
 # then walks into object-valued matrix entries. An expression with any operator, a
 # fromJSON, or text around it is not this shape and stays unresolved.
-_MATRIX_RUNS_ON = re.compile(r"\$\{\{\s*matrix\.([A-Za-z_][A-Za-z0-9_-]*(?:\.[A-Za-z_][A-Za-z0-9_-]*)*)\s*\}\}")
+_MATRIX_RUNS_ON = re.compile(r"\$\{\{\s*matrix\.([A-Za-z_][A-Za-z0-9_-]*(?:\.[A-Za-z_][A-Za-z0-9_-]*)*)\s*\}\}", re.I)
 
 
 def _matrix_runner_values(job: dict, path: str) -> list | None:
@@ -757,15 +875,29 @@ def _matrix_runner_values(job: dict, path: str) -> list | None:
         return None
     key, *rest = path.split(".")
 
+    def spellings(d: dict, k: str) -> list:
+        # GitHub looks context properties up case-insensitively, so `matrix.OS` reads a
+        # key written `os`. Two spellings of one key is ambiguous and not resolved.
+        return [x for x in d if isinstance(x, str) and x.lower() == k.lower()]
+
     def walk(v):
         for k in rest:
-            if not isinstance(v, dict) or k not in v:
+            if not isinstance(v, dict):
                 return _UNRESOLVED
-            v = v[k]
+            hits = spellings(v, k)
+            if len(hits) != 1:
+                return _UNRESOLVED
+            v = v[hits[0]]
         return v
 
     values = []
-    base = matrix.get(key)
+    seen_spellings = set()
+    hits = spellings(matrix, key)
+    if len(hits) > 1:
+        return None
+    base = matrix[hits[0]] if hits else None
+    if hits:
+        seen_spellings.add(hits[0])
     if base is not None:
         if not isinstance(base, list) or not base:
             return None
@@ -776,11 +908,15 @@ def _matrix_runner_values(job: dict, path: str) -> list | None:
     for entry in include:
         if not isinstance(entry, dict):
             return None
-        if key in entry:
-            values.append(walk(entry[key]))
+        hits = spellings(entry, key)
+        if len(hits) > 1:
+            return None
+        if hits:
+            seen_spellings.add(hits[0])
+            values.append(walk(entry[hits[0]]))
         elif base is None:
             return None
-    if not values:
+    if len(seen_spellings) > 1 or not values:
         return None
     for v in values:
         labels = v if isinstance(v, list) else [v]
@@ -901,8 +1037,7 @@ def d3_pipe_masked_exit(jobs: dict, doc: dict | None = None) -> list[Finding]:
             # A pipefail shell (a bare `shell: bash` included) starts the step with
             # pipefail ON; `set +o pipefail` can still turn it off below.
             outer_pipefail = _shell_sets_pipefail(step, job, doc)
-            if _runs_powershell(step, job, doc):
-                continue
+            is_pwsh = _runs_powershell(step, job, doc)
             # One finding per DISTINCT pipeline in a step, not one per step. The old
             # `break` capped a step at a single finding, so a step with two masked
             # pipelines reported whichever came first.
@@ -912,13 +1047,13 @@ def d3_pipe_masked_exit(jobs: dict, doc: dict | None = None) -> list[Finding]:
             # `set` that enables it, and `set +o pipefail` turns it off again. The old
             # whole-body regex matched it in a comment, in an echo string, after the
             # pipe, and after it had been disabled, and suppressed the step each time.
-            pipefail_on = outer_pipefail
+            pipefail_on = outer_pipefail and not is_pwsh
             commands = []
             for logical in _logical_lines(body):
                 if logical.strip().startswith("#"):
                     continue
                 for cmd in _split_commands(logical.strip()):
-                    t = _pipefail_toggle(cmd)
+                    t = None if is_pwsh else _pipefail_toggle(cmd)
                     if t is not None:
                         pipefail_on = t
                     elif not pipefail_on or _NESTED_SHELL_PIPE.search(cmd):
@@ -926,7 +1061,7 @@ def d3_pipe_masked_exit(jobs: dict, doc: dict | None = None) -> list[Finding]:
                         # parent has: numpy linux.yml custom_checks runs
                         # `bash -c "! vulture ... | grep ..."` under a workflow default of bash.
                         commands.append(_drop_pipefail_subshells(cmd))
-            for line in commands:
+            for idx, line in enumerate(commands):
                 if "|" not in line or "||" in line:
                     continue
                 if _CONDITION_LINE.search(line) or _ONLY_PRINTED.search(line):
@@ -939,9 +1074,12 @@ def d3_pipe_masked_exit(jobs: dict, doc: dict | None = None) -> list[Finding]:
                 # substitution, and the `break` below meant the inner one was never
                 # reached even in principle.
                 for segment, filt in _pipeline_candidates(line):
-                    if filt not in FILTERS or not _segment_head_can_fail(segment):
+                    if (filt not in FILTERS and not (is_pwsh and filt == "findstr")) \
+                            or not _segment_head_can_fail(segment):
                         continue
                     if _tail_is_a_content_assertion(segment):
+                        continue
+                    if is_pwsh and _pwsh_keeps_exit_code(commands, idx, filt):
                         continue
                     assigned = (re.match(r"([A-Za-z_][A-Za-z0-9_]*)=", line) or [None, ""])[1]
                     if _result_is_emptiness_checked(assigned, body):

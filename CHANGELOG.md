@@ -3,23 +3,46 @@
 ## 1.0.2
 
 Precision fix for D3. Both rules come from hand-labelling the 102 D3 findings 1.0.1 emits on
-a 30-repository pinned corpus; together they remove 42 false findings and no true one.
+a 30-repository pinned corpus; together they remove 42 false findings and no true one. On
+that corpus 1.0.2 reports 60 findings, all 37 hand-labelled true ones among them. That
+figure is in-sample: the rules were written from that same corpus.
 
 Fixed (precision):
 - D3 resolves `runs-on: ${{ matrix.<key> }}`. When every value the matrix can give that key
   (the base list plus every `include` entry that sets it) is a Windows runner and no `shell:`
-  is set on the step, job defaults or workflow defaults, the step runs pwsh and is not
-  flagged, as 1.0.1 already did for a literal Windows `runs-on`. A matrix with any
-  non-Windows value, a value or list built from an expression, or an `include` entry that
-  omits the key with no base list keeps the finding.
+  is set on the step, job defaults or workflow defaults, the step runs pwsh. A matrix with
+  any non-Windows value, a value or list built from an expression, an `include` entry that
+  omits the key with no base list, or a key present in two letter cases (GitHub reads
+  `matrix.OS` case-insensitively) keeps the finding.
 - D3 does not flag a diagnostic pipeline whose output only reaches the log: the whole
   command is a system-inspection head (`lsof`, `df`, `ps`, `fc-cache`, `free`, `nproc`,
-  `uptime`, `vmstat`, `ulimit`, bare `env` or `printenv`) piped through pure filters, with
-  no substitution, no `tee`, no `xargs`, no `sed -i`, no `sort -o`, and no redirect other
-  than `2>&1`, `>&2` or into /dev/null. `ls` and `<tool> --version` are not included, since
-  those are often existence and install checks.
+  `uptime`, `vmstat`, `ulimit`, bare `env` or `printenv`) piped through `head`, `tail`,
+  `wc`, `sort`, `cut`, `tr` or `column` (`grep` only before the last stage), with no
+  substitution, `tee`, `xargs`, `sed`, `awk`, redirect other than `2>&1`, `>&2` or the exact
+  path `/dev/null`, and no `&`, `&&`, `;`, `<`, parentheses or open quote. `ls` and
+  `<tool> --version` are not included, since those are often existence and install checks.
 
-Tests: 378, up from 333.
+Fixed (found in independent review of this release):
+- pwsh steps were skipped wholesale, which was wrong in 1.0.1 for a literal Windows
+  `runs-on` or an explicit `shell: pwsh` too. The runner exits with `$LASTEXITCODE`, which
+  holds only the LAST native command's code, so `pip install . | tee build.log` followed by
+  `python -m pip list` hid a failed install. A pwsh step is now skipped only when the pipe
+  is the last native command in the script and its tail is `tee` or `sort` (a cmdlet there).
+  A native tail (`findstr`, `head`, `grep`), a later native or unrecognised command, and
+  `set -o pipefail` (not a PowerShell command) no longer suppress it. `findstr` is now a
+  recognised tail under pwsh. Behaviour was confirmed with PowerShell 7.4.6.
+- A runs-on list is Windows only when no label names Linux or macOS. `[self-hosted, linux,
+  windows-cross-build]` is a Linux runner and was skipped by the substring match.
+- The diagnostic rule no longer passes a mid-line `&` (`df | tail -1 & python -m pytest |
+  tail -5`), `sed` at all (`w`, `e`, `-i` and clusters like `-Ei` can write or run commands),
+  `awk` at all (`system`, `getline`, `print | "cmd"`), a last-stage `grep` (its status is a
+  check, for example `lsof -i :8080 | grep LISTEN`), `sort` option clusters containing `o`
+  (`-uo f`), `sort --compress-program`, a prefix of the null device (`> /dev/null.log`), or
+  heredoc and file input redirects.
+- `defaults: 5`, `defaults: {run: 7}` or a blank or non-string `shell:` no longer crash the
+  scan; the file is judged as if the defaults were absent.
+
+Tests: 495, up from 333.
 
 ## 1.0.1
 

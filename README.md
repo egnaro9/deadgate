@@ -150,6 +150,23 @@ does **not** catch the following, and a clean run says nothing about them.
   a gate reacts to the condition it claims to catch. A check that runs but tests nothing,
   such as an empty test selection, is out of scope.
 
+- **Deliberate silences in D3 (1.0.2).** Each one is narrow on purpose and can hide a real
+  masked failure, so they are listed here rather than left implicit.
+  - A step on a Windows runner (or `shell: pwsh` or `powershell`) whose last native command
+    is `<cmd> | tee` or `| sort` is not reported, because PowerShell exits with the last
+    native command's code and those two are cmdlets there. A later native command, a native
+    tail such as `findstr`, `head` or `grep`, or an unrecognised later command keeps the
+    finding. A script that reads `$LASTEXITCODE` after the pipe is also not reported.
+  - A `runs-on: ${{ matrix.<key> }}` is read as Windows only when every value the matrix can
+    give that key is Windows. Anything built from an expression, any non-Windows value, or
+    a key written in two letter cases keeps the finding.
+  - A whole command of the form `<lsof|df|ps|fc-cache|free|nproc|uptime|vmstat|ulimit|bare
+    env or printenv> | <head|tail|wc|sort|cut|tr|column, with grep allowed before the last
+    stage>` printed to the log is not reported, so a failing `df` or `ps` there is not seen.
+    Any substitution, `tee`, `xargs`, `sed`, `awk`, backgrounding, chaining, quoting left
+    open, input redirect, or output redirect other than `2>&1`, `>&2` or the exact path
+    `/dev/null` keeps the finding. `ls` and `<tool> --version` heads are still reported.
+
 ## Why "cannot fail"
 
 Flaky-test tools find checks that fail randomly. This finds the opposite: checks that are
@@ -234,7 +251,7 @@ same shapes explain the whole detector:
 | a test, audit or publish piped to `tee` or a file | 59 | **22%** |
 | a captured value | 5 | 0% |
 | other | 30 | 77% |
-| a diagnostic head (`ls`, `df`, `--version`) | 23 | **96%** |
+| a diagnostic head (`ls`, `df`, `--version`) | 23 | **96%** (1.0.2 silences only `df` and the other system-inspection heads, not `ls` or `--version`, see below) |
 | `grep -q` assertion | 6 | **100%**, now suppressed |
 
 The MEDIUM and LOW samples were drawn **uncapped**, which reverses the design of every
@@ -800,7 +817,7 @@ That gap is the lesson worth keeping. The tool was least accurate on the reposit
 BEST CI, which is the worst place for a linter to cry wolf, and no corpus average would have
 surfaced it. The suite passed unchanged through every one of the four, 149 of it through the
 first two fixes and 161 through the second two, so not one of them was covered by anything.
-There are 378 tests now, and CI fails if that number and the suite ever drift apart again.
+There are 495 tests now, and CI fails if that number and the suite ever drift apart again.
 The check used to be `scripts/check_readme_test_count.py` here; four other repositories
 held byte-identical copies of it, so it is now
 [readme-test-count](https://github.com/egnaro9/readme-test-count), installed at a pinned
