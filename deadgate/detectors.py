@@ -615,18 +615,52 @@ def _logical_lines(body: str):
         yield buf
 
 
+def _defaults_run(container) -> dict:
+    """`defaults.run` of a job or workflow, or {} when it is absent or not a mapping
+    (`defaults: 5` is invalid YAML for GitHub but must not crash the scan)."""
+    d = container.get("defaults") if isinstance(container, dict) else None
+    r = d.get("run") if isinstance(d, dict) else None
+    return r if isinstance(r, dict) else {}
+
+
 def _effective_shell(step: dict, job: dict, doc: dict | None):
     """The shell: line GitHub will use for this step, or None when none is set.
 
     GitHub resolves it from the step, then the job's defaults.run, then the
     workflow's defaults.run.
     """
-    for scope in (step, (job.get("defaults") or {}).get("run") or {},
-                  ((doc or {}).get("defaults") or {}).get("run") or {}):
+    for scope in (step, _defaults_run(job), _defaults_run(doc)):
         shell = scope.get("shell") if isinstance(scope, dict) else None
+        if shell is None:
+            continue
+        # 1.0.1 did `if shell: return str(shell).strip()`. A truthy non-string
+        # (`shell: 5`, `shell: [pwsh]`) is a shell line (not pwsh, not bash) and must
+        # not fall through to the Windows default. A falsy non-string (`0`, `false`,
+        # `0.0`, `[]`, `{}`) and a blank or empty string are unset and fall through
+        # to defaults, as in 1.0.1. (A whitespace-only string crashed 1.0.1 on
+        # `shell.split()[0]`; treating it as empty matches 1.0.1's `shell: ''` path.)
+        if isinstance(shell, str):
+            if shell.strip():
+                return shell.strip()
+            continue
         if shell:
             return str(shell).strip()
+        continue
     return None
+
+
+def _shell_is_powershell(step: dict, job: dict, doc: dict | None) -> bool:
+    """True when the resolved shell line starts with pwsh or powershell.
+
+    Narrower than `_runs_powershell`: an explicit pwsh shell on a Linux or macOS
+    runner is still PowerShell, and the finding's fix advice must be a PowerShell
+    remedy, not `set -o pipefail`.
+    """
+    shell = _effective_shell(step, job, doc)
+    if not shell:
+        return False
+    words = shell.split()
+    return bool(words) and words[0].lower() in ("pwsh", "powershell")
 
 
 def _shell_sets_pipefail(step: dict, job: dict, doc: dict | None) -> bool:
@@ -656,19 +690,59 @@ _NESTED_SHELL_PIPE = re.compile(
 
 
 def _runs_powershell(step: dict, job: dict, doc: dict | None) -> bool:
-    """True when the step runs under pwsh or powershell. There a pipe into a cmdlet
-    does not hide a native command's exit code: the runner appends
-    `if ((Test-Path -LiteralPath variable:\\LASTEXITCODE)) { exit $LASTEXITCODE }`.
-    That is an explicit pwsh/powershell shell, or no shell at all on a job whose
-    literal runs-on names Windows (pwsh is the default there). A matrix-driven
-    runs-on is not resolved, so those steps are still judged as bash."""
+    """True when the step runs under pwsh or powershell, so D3 skips it.
+
+    Same as 1.0.1, with two narrow exceptions that only ADD findings:
+      - an explicit `shell: pwsh` or `powershell` on a runner that is clearly
+        Linux or macOS is not skipped: `tee` and `sort` are native there and mask
+        the command in front of them.
+      - a literal runs-on list that names both Windows and Linux or macOS
+        (for example `[self-hosted, linux, windows-cross-build]`) is not treated
+        as Windows.
+
+    A matrix-driven runs-on is still not resolved. An explicit pwsh shell on a
+    matrix or otherwise unknown runner is still skipped, as 1.0.1 did, so this
+    release does not invent findings on runners it cannot prove are non-Windows.
+    """
     shell = _effective_shell(step, job, doc)
-    if shell is not None:
-        return shell.split()[0].lower() in ("pwsh", "powershell")
     runs_on = job.get("runs-on")
-    labels = runs_on if isinstance(runs_on, list) else [runs_on]
-    return any(isinstance(l, str) and "${{" not in l and "windows" in l.lower()
-               for l in labels)
+    if shell is not None:
+        words = shell.split()
+        if not words or words[0].lower() not in ("pwsh", "powershell"):
+            return False
+        return not _clearly_non_windows(runs_on)
+    return _names_windows(runs_on)
+
+
+_NOT_WINDOWS_LABEL = re.compile(r"linux|ubuntu|macos|darwin|\bmac\b|osx", re.I)
+
+
+def _names_windows(runs_on) -> bool:
+    """A runs-on (a label, or a list of labels for ONE runner) names a Windows runner.
+
+    A label must say windows and none may say Linux or macOS: `[self-hosted, linux,
+    windows-cross-build]` is a Linux runner that builds for Windows, and treating it as
+    Windows would hide its pipelines. 1.0.1 matched the substring alone. A matrix
+    expression is not resolved.
+    """
+    labels = [l for l in (runs_on if isinstance(runs_on, list) else [runs_on])
+              if isinstance(l, str)]
+    if any(_NOT_WINDOWS_LABEL.search(l) for l in labels):
+        return False
+    return any("${{" not in l and "windows" in l.lower() for l in labels)
+
+
+def _clearly_non_windows(runs_on) -> bool:
+    """True only when a literal runs-on names Linux or macOS (and is therefore not Windows).
+
+    A matrix expression, an empty value, or a self-hosted label with no OS word is not
+    clear, and the caller treats those as 1.0.1 did.
+    """
+    if _names_windows(runs_on):
+        return False
+    labels = [l for l in (runs_on if isinstance(runs_on, list) else [runs_on])
+              if isinstance(l, str) and "${{" not in l]
+    return any(_NOT_WINDOWS_LABEL.search(l) for l in labels)
 
 
 # `-o pipefail`, or a clustered short-option group ending in o: `-eo pipefail`.
@@ -828,16 +902,28 @@ def d3_pipe_masked_exit(jobs: dict, doc: dict | None = None) -> list[Finding]:
                     seen_here.add((name, id(step), segment, filt))
                     tail = [filt]
                     label = step.get("name") or line[:40]
+                    if _shell_is_powershell(step, job, doc):
+                        detail = (f"step '{label}' in job '{name}' ends a pipeline with "
+                                  f"'{tail[0]}'. Under pwsh, a native tail replaces $LASTEXITCODE, "
+                                  f"so a failure upstream of the pipe is not seen and does not stop "
+                                  f"the step.")
+                        repro = (f"Make the command before '| {tail[0]}' fail. That line still "
+                                 f"succeeds and the step carries on. Check $LASTEXITCODE after the "
+                                 f"command in front of the pipe, or do not pipe native output to a "
+                                 f"native tail, and it fails correctly.")
+                    else:
+                        detail = (f"step '{label}' in job '{name}' ends a pipeline with "
+                                  f"'{tail[0]}' and does not set pipefail. The pipeline's status is "
+                                  f"{tail[0]}'s, so a failure upstream of the pipe is not seen and "
+                                  f"does not stop the step.")
+                        repro = (f"Make the command before '| {tail[0]}' fail. That line still "
+                                 f"succeeds and the step carries on. Add 'set -o pipefail' and it fails correctly.")
                     found.append(Finding(
                         detector="D3",
                         job=name,
                         title="exit status masked by a pipe",
-                        detail=(f"step '{label}' in job '{name}' ends a pipeline with "
-                                f"'{tail[0]}' and does not set pipefail. The pipeline's status is "
-                                f"{tail[0]}'s, so a failure upstream of the pipe is not seen and "
-                                f"does not stop the step."),
-                        repro=(f"Make the command before '| {tail[0]}' fail. That line still "
-                               f"succeeds and the step carries on. Add 'set -o pipefail' and it fails correctly."),
+                        detail=detail,
+                        repro=repro,
                     ))
                     # One finding per step, still. The `break` was blamed for hiding a
                     # real inner pipeline behind a benign outer one, but that was the

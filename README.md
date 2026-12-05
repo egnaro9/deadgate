@@ -76,7 +76,7 @@ As a [pre-commit](https://pre-commit.com) hook (offline, never calls the GitHub 
 
 ```yaml
 - repo: https://github.com/egnaro9/deadgate
-  rev: v1.0.1
+  rev: v1.0.2
   hooks:
     - id: deadgate
 ```
@@ -149,6 +149,16 @@ does **not** catch the following, and a clean run says nothing about them.
   (apart from D1 reading a status-check script it can find on disk), and does not test that
   a gate reacts to the condition it claims to catch. A check that runs but tests nothing,
   such as an empty test selection, is out of scope.
+
+- **Windows pwsh, unchanged from 1.0.1.** D3 still skips a step with no shell set on a
+  literal Windows runner, and a step whose shell is pwsh or powershell on a Windows runner,
+  because the runner exits with the last native command's code. That skip is broader than
+  the cases that are actually safe (a later native command can replace the code), and 1.0.2
+  does not narrow it. What 1.0.2 does change: an explicit pwsh shell on a Linux or macOS
+  runner is now flagged, because `tee` and `sort` are native there; and a runs-on list that
+  names Linux or macOS is not treated as Windows just because a label contains the substring
+  "windows". A matrix-driven runs-on is still not resolved. There is no diagnostic-pipeline
+  skip.
 
 ## Why "cannot fail"
 
@@ -800,7 +810,7 @@ That gap is the lesson worth keeping. The tool was least accurate on the reposit
 BEST CI, which is the worst place for a linter to cry wolf, and no corpus average would have
 surfaced it. The suite passed unchanged through every one of the four, 149 of it through the
 first two fixes and 161 through the second two, so not one of them was covered by anything.
-There are 333 tests now, and CI fails if that number and the suite ever drift apart again.
+There are 613 tests now, and CI fails if that number and the suite ever drift apart again.
 The check used to be `scripts/check_readme_test_count.py` here; four other repositories
 held byte-identical copies of it, so it is now
 [readme-test-count](https://github.com/egnaro9/readme-test-count), installed at a pinned
