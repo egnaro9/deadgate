@@ -703,5 +703,165 @@
   "id": "fx/real",
   "v101": 1,
   "yaml": "on: push\njobs:\n  build:\n    runs-on: ${{ matrix.os }}\n    strategy:\n      matrix:\n        os: [windows-2022, windows-11-arm]\n    steps:\n      - name: Build and install\n        run: |\n          python -m pip install . -v 2>&1 | tee build.log\n          python -m pip list\n"
+ },
+ {
+  "id": "dgfx1/bs-continuation comment smuggle",
+  "v101": 1,
+  "yaml": "on: push\njobs:\n  b:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          ps aux | tr -d x\\\n          #; cargo test | tee log\n"
+ },
+ {
+  "id": "dgfx1/bs-continuation smuggle df sort",
+  "v101": 1,
+  "yaml": "on: push\njobs:\n  b:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          df -h | sort -k5\\\n          #; cargo test | tee log\n"
+ },
+ {
+  "id": "dgfx1/nbsp comment",
+  "v101": 1,
+  "yaml": "on: push\njobs:\n  b:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          ps aux | head -5\n          \u00a0# ; cargo test | tee log\n"
+ },
+ {
+  "id": "dgfx1/LS comment",
+  "v101": 1,
+  "yaml": "on: push\njobs:\n  b:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          ps aux | tr -d x\u2028# ; cargo test | tee log\n"
+ },
+ {
+  "id": "dgfx1/sort --o abbrev",
+  "v101": 1,
+  "yaml": "on: push\njobs:\n  b:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          df -h | sort --o=disk.txt\n"
+ },
+ {
+  "id": "dgfx1/sort --out abbrev",
+  "v101": 1,
+  "yaml": "on: push\njobs:\n  b:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          df -h | sort --out disk.txt\n"
+ },
+ {
+  "id": "dgfx1/sort --compress abbrev",
+  "v101": 1,
+  "yaml": "on: push\njobs:\n  b:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          ps aux | sort --compress=sh\n"
+ },
+ {
+  "id": "dgfx1/sort $VAR",
+  "v101": 1,
+  "yaml": "on: push\njobs:\n  b:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          ps aux | sort $SORTARGS\n"
+ },
+ {
+  "id": "dgfx1/nbsp head",
+  "v101": 1,
+  "yaml": "on: push\njobs:\n  b:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          ps\u00a0aux | head -5\n"
+ },
+ {
+  "id": "dgfx1/tab sep",
+  "v101": 1,
+  "yaml": "on: push\njobs:\n  b:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          df\t-h | tail -1\n"
+ },
+ {
+  "id": "dgfx1/pw open-string smuggle",
+  "v101": 1,
+  "yaml": "on: push\njobs:\n  b:\n    runs-on: ${{ matrix.os }}\n    strategy:\n      matrix:\n        os: [windows-latest, windows-2022]\n    steps:\n      - run: |\n          cargo build | sort \"Length\n          #\"; hostname\n"
+ },
+ {
+  "id": "dgfx1/pw open-string smuggle sq",
+  "v101": 1,
+  "yaml": "on: push\njobs:\n  b:\n    runs-on: ${{ matrix.os }}\n    strategy:\n      matrix:\n        os: [windows-latest, windows-2022]\n    steps:\n      - run: |\n          cargo build | sort 'Length\n          #'; hostname\n"
+ },
+ {
+  "id": "dgfx1/pw jq mid tee",
+  "v101": 1,
+  "yaml": "on: push\njobs:\n  b:\n    runs-on: ${{ matrix.os }}\n    strategy:\n      matrix:\n        os: [windows-latest, windows-2022]\n    steps:\n      - run: |\n          cargo metadata | jq -r .x | tee out.txt\n"
+ },
+ {
+  "id": "dgfx1/pw findstr mid tee",
+  "v101": 1,
+  "yaml": "on: push\njobs:\n  b:\n    runs-on: ${{ matrix.os }}\n    strategy:\n      matrix:\n        os: [windows-latest, windows-2022]\n    steps:\n      - run: |\n          cargo test | findstr ok | tee out.txt\n"
+ },
+ {
+  "id": "dgfx1/pw bash -c nested",
+  "v101": 1,
+  "yaml": "on: push\njobs:\n  b:\n    runs-on: ${{ matrix.os }}\n    strategy:\n      matrix:\n        os: [windows-latest, windows-2022]\n    steps:\n      - run: |\n          bash -c \"false | head\" | tee log\n"
+ },
+ {
+  "id": "dgfx1/pw pwsh -c nested",
+  "v101": 1,
+  "yaml": "on: push\njobs:\n  b:\n    runs-on: ${{ matrix.os }}\n    strategy:\n      matrix:\n        os: [windows-latest, windows-2022]\n    steps:\n      - run: |\n          pwsh -c \"cargo build | findstr x\" | tee log\n"
+ },
+ {
+  "id": "dgfx1/pw cmd /c nested",
+  "v101": 1,
+  "yaml": "on: push\njobs:\n  b:\n    runs-on: ${{ matrix.os }}\n    strategy:\n      matrix:\n        os: [windows-latest, windows-2022]\n    steps:\n      - run: |\n          cmd /c \"cargo build | findstr x\" | tee log\n"
+ },
+ {
+  "id": "dgfx1/pw stop parsing",
+  "v101": 1,
+  "yaml": "on: push\njobs:\n  b:\n    runs-on: ${{ matrix.os }}\n    strategy:\n      matrix:\n        os: [windows-latest, windows-2022]\n    steps:\n      - run: |\n          cargo build --% | tee log\n"
+ },
+ {
+  "id": "dgfx1/pw tee then sort",
+  "v101": 1,
+  "yaml": "on: push\njobs:\n  b:\n    runs-on: ${{ matrix.os }}\n    strategy:\n      matrix:\n        os: [windows-latest, windows-2022]\n    steps:\n      - run: |\n          cargo build | sort | tee log\n"
+ },
+ {
+  "id": "dgfx1/pw head native tail",
+  "v101": 1,
+  "yaml": "on: push\njobs:\n  b:\n    runs-on: ${{ matrix.os }}\n    strategy:\n      matrix:\n        os: [windows-latest, windows-2022]\n    steps:\n      - run: |\n          cargo build | head -5\n"
+ },
+ {
+  "id": "dgfx1/pw unicode dash",
+  "v101": 1,
+  "yaml": "on: push\njobs:\n  b:\n    runs-on: ${{ matrix.os }}\n    strategy:\n      matrix:\n        os: [windows-latest, windows-2022]\n    steps:\n      - run: |\n          cargo build | tee log \u2013Append\n"
+ },
+ {
+  "id": "dgfx2/shared: bs join then comment",
+  "v101": 0,
+  "yaml": "on: push\njobs:\n  b:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          true\\\n          #; cargo test | tee log\n"
+ },
+ {
+  "id": "dgfx2/realistic findstr mid (matrix)",
+  "v101": 1,
+  "yaml": "on: push\njobs:\n  b:\n    runs-on: ${{ matrix.os }}\n    strategy:\n      matrix:\n        os: [windows-latest, windows-2022]\n    steps:\n      - run: |\n          pip install . 2>&1 | findstr /v DEPRECATION | tee build.log\n"
+ },
+ {
+  "id": "dgfx2/realistic findstr mid (literal)",
+  "v101": 0,
+  "yaml": "on: push\njobs:\n  b:\n    runs-on: windows-latest\n    steps:\n      - run: |\n          pip install . 2>&1 | findstr /v DEPRECATION | tee build.log\n"
+ },
+ {
+  "id": "dgfx2/pw tee one-line literal",
+  "v101": 0,
+  "yaml": "on: push\njobs:\n  b:\n    runs-on: windows-latest\n    steps:\n      - run: |\n          cargo build | tee log\n"
+ },
+ {
+  "id": "dgfx2/pw comment+tee",
+  "v101": 1,
+  "yaml": "on: push\njobs:\n  b:\n    runs-on: ${{ matrix.os }}\n    strategy:\n      matrix:\n        os: [windows-latest, windows-2022]\n    steps:\n      - run: |\n          # build\n          \n          cargo build | tee log\n"
+ },
+ {
+  "id": "dgfx2/pw tab",
+  "v101": 1,
+  "yaml": "on: push\njobs:\n  b:\n    runs-on: ${{ matrix.os }}\n    strategy:\n      matrix:\n        os: [windows-latest, windows-2022]\n    steps:\n      - run: |\n          cargo\tbuild\t|\ttee log\n"
+ },
+ {
+  "id": "dgfx2/diag folded",
+  "v101": 1,
+  "yaml": "on: push\njobs:\n  b:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          df -h | tail -1  \n"
+ },
+ {
+  "id": "dgfx2/include adds linux",
+  "v101": 1,
+  "yaml": "on: push\njobs:\n  b:\n    runs-on: ${{ matrix.os }}\n    strategy:\n      matrix:\n        os: [windows-latest]\n        include:\n          - os: ubuntu-latest\n    steps:\n      - run: cargo test | findstr ok | tee log\n"
+ },
+ {
+  "id": "dgfx2/include only windows",
+  "v101": 1,
+  "yaml": "on: push\njobs:\n  b:\n    runs-on: ${{ matrix.os }}\n    strategy:\n      matrix:\n        include:\n          - os: windows-latest\n          - os: windows-2022\n    steps:\n      - run: cargo test | findstr ok | tee log\n"
+ },
+ {
+  "id": "dgfx2/include-override combo no os",
+  "v101": 1,
+  "yaml": "on: push\njobs:\n  b:\n    runs-on: ${{ matrix.os }}\n    strategy:\n      matrix:\n        os: [windows-latest]\n        py: ['3.11']\n        include:\n          - py: '3.12'\n    steps:\n      - run: cargo test | findstr ok | tee log\n"
+ },
+ {
+  "id": "dgfx2/self-hosted cross label",
+  "v101": 1,
+  "yaml": "on: push\njobs:\n  b:\n    runs-on: ${{ matrix.os }}\n    strategy:\n      matrix:\n        os: [[self-hosted, windows-cross-builder]]\n    steps:\n      - run: cargo test | findstr ok | tee log\n"
  }
 ]
