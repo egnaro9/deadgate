@@ -45,7 +45,7 @@ def _job(runs_on, run, shell=None, job_shell=None, wf_shell=None, name="s"):
     return "\n".join(lines) + "\n"
 
 
-# ------------------------------------------------------------------ M1 pwsh advice
+# ------------------------------------------------------------------ pwsh advice
 
 @pytest.mark.parametrize("shell", ["pwsh", "powershell", "PWSH", "Pwsh"])
 def test_pwsh_advice_is_a_powershell_remedy(shell):
@@ -80,7 +80,7 @@ def test_pwsh_is_recognised_in_any_case(shell):
     assert "PSNativeCommandUseErrorActionPreference" in f.repro
 
 
-# ------------------------------------------------------------------ M2 cmd, python
+# ------------------------------------------------------------------ cmd and python advice
 
 def test_cmd_advice_is_a_cmd_remedy():
     [f] = _d3(_job("windows-latest", "build.exe | sort", shell="cmd"))
@@ -106,7 +106,7 @@ def test_cmd_set_as_a_workflow_default_gets_cmd_advice():
     assert "errorlevel" in f.repro
 
 
-# ------------------------------------------------------------------ M2/M3 runs-on mapping
+# ------------------------------------------------------------------ runs-on mapping
 
 def test_a_mapping_whose_labels_name_windows_runs_pwsh_by_default():
     assert not _d3(_job("{group: big, labels: [windows-latest]}", "cargo build | tee b.log"))
@@ -132,14 +132,14 @@ def test_a_single_label_naming_two_oses_is_judged_not_skipped():
     assert _d3(_job("osx-arm64-windows", "cargo build | tee b.log"))
 
 
-# ------------------------------------------------------------------ L3 case
+# ------------------------------------------------------------------ shell name case
 
 @pytest.mark.parametrize("shell", ["Bash", "BASH"])
 def test_bare_bash_in_any_case_has_pipefail(shell):
     assert not _d3(_job("ubuntu-latest", "make | tee log", shell=shell))
 
 
-# ------------------------------------------------------------------ L1 precedence
+# ------------------------------------------------------------------ shell precedence
 
 def test_job_defaults_beat_workflow_defaults():
     assert _d3(_job("ubuntu-latest", "make | tee log", job_shell="sh", wf_shell="bash"))
@@ -151,7 +151,7 @@ def test_step_shell_beats_job_defaults():
     assert not _d3(_job("ubuntu-latest", "make | tee log", shell="bash", job_shell="sh"))
 
 
-# ------------------------------------------------------------------ M5 masked pipes
+# ------------------------------------------------------------------ masked pipes
 
 @pytest.mark.parametrize("run,filt", [
     ('pytest | grep -E "passed|failed"', "grep"),
@@ -199,7 +199,7 @@ def test_a_heredoc_body_is_still_analysed():
     assert _d3(_job("ubuntu-latest", "bash <<'EOF'\nmake | tee log\nEOF"))
 
 
-# ------------------------------------------------------------------ M7 sandbox
+# ------------------------------------------------------------------ sandbox
 
 def test_the_sandbox_never_runs_repository_text(tmp_path):
     from deadgate.predicates import extract

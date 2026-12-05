@@ -58,7 +58,7 @@ UNREADABLE = {
     "deep-list": "on: push\njobs: " + "[" * 5000 + "]" * 5000 + "\n",
     "deep-mapping": "on: push\njobs:\n" + "".join("  " * (i + 1) + f"k{i}:\n" for i in range(300)) + "  " * 301 + "x: 1\n",
     "recursive-alias": "on: push\nx: &a [1, *a]\njobs:\n  b: {runs-on: x, steps: [{run: make}]}\n",
-    # L2: parseable, but not a workflow GitHub would run
+    # Parseable, but not a workflow GitHub would run
     "jobs-list": "on: push\njobs: [a, b]\n",
     "jobs-string": "on: push\njobs: x\n",
     "steps-string": "on: push\njobs:\n  b:\n    runs-on: x\n    steps: 'make | tee x'\n",
