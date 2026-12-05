@@ -2,11 +2,14 @@
 
 SECURITY BOUNDARY, stated first because it is the whole design:
 
-    Shell text taken from a stranger's repository is NEVER executed. It is parsed, and
-    the parse yields a small set of validated parameters (a variable name, an integer, a
-    file path, a literal). This module then builds its OWN shell from those parameters and
-    runs that. Repository content reaches the shell only as DATA: an environment value or
-    a file body, never as a command.
+    Shell text taken from a stranger's repository is NEVER executed, and no shell is ever
+    started. The text is parsed, and the parse yields a small set of validated parameters
+    (a variable name, an integer, a file path, a literal). This module then builds its OWN
+    argv for `test` or `grep` from those parameters and runs it directly with
+    subprocess, without `sh -c`. Repository content reaches the program only as DATA: one
+    argv element or a file body, never as a command. (1.0.2 and earlier built a `/bin/sh
+    -c` script with the literal inside double quotes, so a `$(...)` in a compared string
+    ran. Fixed in 1.0.3.)
 
     The cost of that choice is stated in the verdict: a reconstruction is a MODEL of the
     gate, not the gate. If the real step had extra conditions around the predicate, the
@@ -17,6 +20,7 @@ from __future__ import annotations
 
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import tempfile
@@ -52,13 +56,18 @@ def _safe_var(v: str) -> str | None:
     return v if _VAR.match(v) else None
 
 
-def _run(script: str, env: dict[str, str], cwd: str) -> int | None:
-    """Run OUR script with a minimal environment, no network inheritance, and a timeout."""
+def _run(argv: list[str], env: dict[str, str], cwd: str) -> int | None:
+    """Run OUR argv (never a shell) with a minimal environment and a timeout.
+
+    The plant is substituted as ONE argv element, so no character in it, repository text
+    or not, is ever parsed by a shell.
+    """
     base = {"PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "LC_ALL": "C", "HOME": cwd, "TMPDIR": cwd}
-    base.update(env)
+    value = env.get("GATEVAR", "")
+    argv = [value if a == _GATEVAR else a for a in argv]
     try:
-        p = subprocess.run(["/bin/sh", "-c", script], cwd=cwd, env=base,
-                           capture_output=True, timeout=TIMEOUT_S, text=True)
+        p = subprocess.run(argv, cwd=cwd, env=base, capture_output=True,
+                           timeout=TIMEOUT_S, text=True)
         return p.returncode
     except subprocess.TimeoutExpired:
         return None
@@ -66,10 +75,18 @@ def _run(script: str, env: dict[str, str], cwd: str) -> int | None:
         return None
 
 
-def reconstruct(p: Predicate) -> tuple[str, str] | None:
-    """Return (script, input_mode) built from validated parameters, or None if not modellable.
+# Placeholder in an argv for the planted value of the gate's variable.
+_GATEVAR = "\x00GATEVAR\x00"
 
-    input_mode is 'env' (the plant is a variable value) or 'file' (the plant is file content).
+
+def reconstruct(p: Predicate) -> tuple[list[str], str] | None:
+    """Return (argv, input_mode) built from validated parameters, or None if not modellable.
+
+    The argv runs `test` or `grep` directly, never `sh -c`, so a literal taken from the
+    repository (the right-hand side of a string comparison, a grep pattern) is data in one
+    argv element and is never parsed by a shell. input_mode is 'env' (the plant is the
+    variable's value, substituted for the _GATEVAR placeholder) or 'file' (the plant is
+    file content).
     """
     if p.kind == "NUM_THRESHOLD":
         v = _safe_var(p.reads)
@@ -77,32 +94,37 @@ def reconstruct(p: Predicate) -> tuple[str, str] | None:
             re.search(r"(-ge|-gt|-le|-lt|-eq|-ne)\s+\"?(\d+)", p.source)
         if not (v and m):
             return None
-        return (f'[ "${v}" {m.group(1)} {int(m.group(2))} ]', "env")
+        return (["test", _GATEVAR, m.group(1), str(int(m.group(2)))], "env")
     if p.kind == "STR_EQUAL":
         v = _safe_var(p.reads)
         m = re.search(r"\$\w+\s+(==?|!=)\s+(\S+)", p.note)
         if not (v and m):
             return None
         op = "=" if m.group(1) in ("=", "==") else "!="
-        return (f'[ "${v}" {op} "{m.group(2)}" ]', "env")
+        return (["test", _GATEVAR, op, m.group(2)], "env")
     if p.kind in ("STR_EMPTY", "STR_NONEMPTY"):
         v = _safe_var(p.reads)
         if not v:
             return None
         flag = "-z" if p.kind == "STR_EMPTY" else "-n"
-        return (f'[ {flag} "${v}" ]', "env")
+        return (["test", flag, _GATEVAR], "env")
     if p.kind in ("FILE_NONEMPTY", "FILE_EXISTS"):
         if not _SAFE_NAME.match(p.reads):
             return None
         flag = "-s" if p.kind == "FILE_NONEMPTY" else "-f"
-        return (f'[ {flag} "./target" ]', "file")
+        return (["test", flag, "./target"], "file")
     if p.kind == "GREP_PRESENT":
         m = re.search(r"occurrence of '(.+)'>$", p.plant)
         if not m:
             return None
         pat = m.group(1).replace("'", "")
-        return (f"grep -q -- '{pat}' ./target", "file")
+        return (["grep", "-q", "--", pat, "./target"], "file")
     return None
+
+
+def _display(argv: list[str], mode: str) -> str:
+    """The reconstruction as a readable command line, for the result. Display only."""
+    return shlex.join(["$GATEVAR" if a == _GATEVAR else a for a in argv])
 
 
 def _materialise(mode: str, value: str, cwd: str) -> dict[str, str]:
@@ -129,15 +151,15 @@ def exercise(p: Predicate) -> Result:
     if recon is None:
         return Result(p, INCONCLUSIVE, "", None, None,
                       "no safe reconstruction for this predicate shape")
-    script, mode = recon
-    script = script.replace(f'"${_safe_var(p.reads) or "X"}"', '"$GATEVAR"') if mode == "env" else script
+    argv, mode = recon
+    script = _display(argv, mode)
 
     cwd = tempfile.mkdtemp(prefix="deadgate-")
     try:
         env = _materialise(mode, p.plant, cwd)
-        plant_exit = _run(script, env, cwd)
+        plant_exit = _run(argv, env, cwd)
         env = _materialise(mode, p.near_miss, cwd)
-        near_exit = _run(script, env, cwd)
+        near_exit = _run(argv, env, cwd)
     finally:
         shutil.rmtree(cwd, ignore_errors=True)
 

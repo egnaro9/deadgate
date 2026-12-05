@@ -1,0 +1,7 @@
+# The sdist carries what the test suite reads, so `pytest` runs from an unpacked sdist.
+include CHANGELOG.md MEASUREMENT.md action.yml .pre-commit-hooks.yaml
+graft tests
+graft corpus
+graft bench
+graft .github
+global-exclude __pycache__ *.py[cod] .pytest_cache

@@ -379,6 +379,19 @@ _ONLY_PRINTED = re.compile(r"^\s*echo\b(?!.*(>>|>|\$GITHUB_OUTPUT|\$GITHUB_ENV))
 
 
 
+# Work caps, so a hostile run: script cannot make the scan hang. Real workflows nest a
+# command substitution a few levels deep at most.
+_MAX_SUBST_DEPTH = 32
+_MAX_SUBSTITUTIONS_PER_LINE = 4096
+
+
+class AnalysisLimitError(ValueError):
+    """The document is too large or too deeply nested to analyse in bounded time.
+
+    The CLI turns this into exit 2: a file that was not analysed is never reported clean.
+    """
+
+
 def _substitution_bodies(line: str) -> list[str]:
     """Bodies of $( ... ), innermost first, so a pipe inside one is analysed on its own.
 
@@ -440,6 +453,9 @@ def _substitution_spans(text: str) -> list[tuple[int, int]]:
         # substitution body is parsed fresh, so the quote state is saved and reset.
         if c in "$<>" and i + 1 < n and text[i + 1] == "(":
             stack.append((i + 2, in_double, c))
+            if len(stack) > _MAX_SUBST_DEPTH:
+                raise AnalysisLimitError(
+                    f"command substitutions nested more than {_MAX_SUBST_DEPTH} deep")
             in_double = False
             i += 2
             continue
@@ -448,6 +464,10 @@ def _substitution_spans(text: str) -> list[tuple[int, int]]:
             in_double = saved_double
             if kind == "$":
                 spans.append((start, i))
+                if len(spans) > _MAX_SUBSTITUTIONS_PER_LINE:
+                    raise AnalysisLimitError(
+                        f"more than {_MAX_SUBSTITUTIONS_PER_LINE} command substitutions "
+                        f"in one shell line")
         i += 1
     return spans
 
@@ -467,6 +487,112 @@ def _strip_substitutions(text: str) -> str:
         prev = b + 1                    # and the ")"
     out.append(text[prev:])
     return "".join(out)
+
+
+def _top_level_pipes(text: str) -> list[int]:
+    """Indexes of every `|` that is a pipe at the top level of this text: not inside
+    quotes, not escaped, not inside `$( )`, `( )` or backticks, and not half of `||`.
+    One pass, linear in the text."""
+    out, i, n = [], 0, len(text)
+    stack: list[bool] = []          # one entry per open paren: the saved double-quote state
+    in_single = in_double = in_back = False
+    while i < n:
+        c = text[i]
+        if in_single:
+            if c == "'":
+                in_single = False
+            i += 1
+            continue
+        if c == "\\":
+            i += 2
+            continue
+        if in_back:
+            if c == "`":
+                in_back = False
+            i += 1
+            continue
+        if c == "`":
+            in_back = True
+        elif c == '"':
+            in_double = not in_double
+        elif c in "$<>" and i + 1 < n and text[i + 1] == "(":
+            stack.append(in_double)     # a substitution body is parsed fresh
+            in_double = False
+            i += 2
+            continue
+        elif in_double:
+            pass
+        elif c == "'":
+            in_single = True
+        elif c == "(":
+            stack.append(False)
+        elif c == ")":
+            if stack:
+                in_double = stack.pop()
+        elif c == "|" and not stack:
+            if i + 1 < n and text[i + 1] == "|":
+                i += 2
+                continue
+            out.append(i)
+        i += 1
+    return out
+
+
+def _split_last_pipe(segment: str) -> tuple[str, str]:
+    """(head, tail) around the pipe that ends this pipeline.
+
+    The last TOP-LEVEL pipe when there is one, so a quoted `|` in the filter's own
+    arguments (`pytest | grep -E "passed|failed"`) is not taken for the pipe. When every
+    `|` is quoted (`bash -c "make | tee log"`), the last `|` is used, as 1.0.2 did, so
+    the pipeline handed to a child shell is still judged.
+    """
+    pipes = _top_level_pipes(segment)
+    k = pipes[-1] if pipes else segment.rfind("|")
+    if k < 0:
+        return segment, ""
+    head, tail = segment[:k], segment[k + 1:]
+    if tail.startswith("&"):            # `a |& b` pipes stderr too; b is still the tail
+        tail = tail[1:]
+    return head, tail
+
+
+# Commands that run the next word as the real program: `curl ... | sudo tee f`.
+_WRAPPERS = {"sudo", "doas", "env", "command", "nice", "nohup", "stdbuf", "time", "exec"}
+# Options of those wrappers that take a separate argument.
+_WRAPPER_ARG_OPTS = {"-u", "-g", "-C", "-h", "-p", "-n", "-i", "-o", "-e", "--user",
+                     "--group", "-U", "-r", "-t", "-T", "-D", "-S"}
+
+
+def _filter_word(tail: str) -> str | None:
+    """The program that ends the pipeline: the first word of the tail, after any
+    `sudo`, `env VAR=x`, `stdbuf -oL` style wrapper and its options."""
+    words = tail.strip().split()
+    i = 0
+    while i < len(words):
+        w = words[i]
+        if w in _WRAPPERS:
+            prog = w
+            i += 1
+            while i < len(words):
+                v = words[i]
+                if v == "--":
+                    i += 1
+                    break
+                if v.startswith("-"):
+                    i += 1
+                    if prog in ("sudo", "doas") and v in _WRAPPER_ARG_OPTS and "=" not in v:
+                        i += 1
+                    continue
+                if prog == "env" and "=" in v:
+                    i += 1
+                    continue
+                if prog == "nice" and v.lstrip("-").isdigit():
+                    i += 1
+                    continue
+                break
+            continue
+        return w
+    return None
 
 
 def _pipeline_candidates(line: str) -> list[tuple[str, str]]:
@@ -491,30 +617,32 @@ def _pipeline_candidates(line: str) -> list[tuple[str, str]]:
     out = []
     for body in _substitution_bodies(line):
         if "|" in body:
-            seg = body
-            tail = seg.rsplit("|", 1)[1].strip().split()
-            if tail:
-                out.append((seg, tail[0]))
+            filt = _filter_word(_split_last_pipe(body)[1])
+            if filt:
+                out.append((body, filt))
     outer = _strip_substitutions(line)
     if "|" in outer:
-        tail = outer.rsplit("|", 1)[1].strip().split()
-        if tail:
-            out.append((outer, tail[0]))
+        filt = _filter_word(_split_last_pipe(outer)[1])
+        if filt:
+            out.append((outer, filt))
     return out
 
 
-def _segment_head_can_fail(segment: str) -> bool:
+def _segment_head_can_fail(segment: str, _depth: int = 0) -> bool:
     """Can the command before this segment's final pipe fail?
 
     The segment has already been isolated from its enclosing line, so any substitution
     still inside it is part of the head and is judged with it.
     """
-    head = segment.rsplit("|", 1)[0].strip()
+    head = _split_last_pipe(segment)[0].strip()
     inner = _strip_substitutions(head).strip()
     if _CANNOT_FAIL.match(inner or head):
         # The command itself cannot fail. It can still inherit a failure from something
         # it substitutes, so those are judged too rather than assumed benign.
-        return any(_segment_head_can_fail(b) if "|" in b else not _CANNOT_FAIL.match(b.strip())
+        if _depth >= _MAX_SUBST_DEPTH:
+            return True
+        return any(_segment_head_can_fail(b, _depth + 1) if "|" in b
+                   else not _CANNOT_FAIL.match(b.strip())
                    for b in _substitution_bodies(head))
     return True
 
@@ -579,8 +707,62 @@ _TAIL_IS_ASSERTION = re.compile(r"^grep\b.*(?:\s-\w*q|\s--quiet|\s--silent)")
 
 def _tail_is_a_content_assertion(segment: str) -> bool:
     """True when the final filter is a `grep -q`, which fails when its input is empty."""
-    tail = segment.rsplit("|", 1)[1].strip() if "|" in segment else ""
+    tail = _split_last_pipe(segment)[1].strip() if "|" in segment else ""
     return bool(_TAIL_IS_ASSERTION.match(tail))
+
+
+_MAX_JOINED_LINES = 64
+
+
+def _open_substitutions(text: str, state: list) -> None:
+    """Advance a quote-aware scan of `text`, updating `state` in place.
+
+    state = [stack, in_single, in_double, in_back]. `stack` holds one entry per open paren,
+    (is_substitution, saved double-quote state): True for a `$(` (or `<(` / `>(`) and
+    False for a bare `(`. A `$(` inside
+    single quotes, after a backslash, or in a comment is text, not a substitution. Linear
+    in the text: it is called once per physical line, carrying the state while lines are
+    joined.
+    """
+    stack, in_single, in_double, in_back = state
+    i, n = 0, len(text)
+    while i < n:
+        c = text[i]
+        if in_single:
+            if c == "'":
+                in_single = False
+            i += 1
+            continue
+        if c == "\\":
+            i += 2
+            continue
+        if in_back:
+            if c == "`":
+                in_back = False
+            i += 1
+            continue
+        if c == "`":
+            in_back = True
+        elif c in "$<>" and i + 1 < n and text[i + 1] == "(":
+            stack.append((True, in_double))     # a substitution body is parsed fresh
+            in_double = False
+            i += 2
+            continue
+        elif c == '"':
+            in_double = not in_double
+        elif in_double:
+            pass
+        elif c == "'":
+            in_single = True
+        elif c == "#" and (i == 0 or text[i - 1] in " \t;&|("):
+            break                       # a comment runs to the end of the line
+        elif c == "(":
+            stack.append((False, False))
+        elif c == ")":
+            if stack:
+                in_double = stack.pop()[1]
+        i += 1
+    state[:] = [stack, in_single, in_double, in_back]
 
 
 def _logical_lines(body: str):
@@ -599,20 +781,47 @@ def _logical_lines(body: str):
     `cut`, when the real head is `git log`. It then both misjudges whether that head can
     fail and misses that the line is a continuation of an `if`. Joining first is the only
     way the rest of the analysis is looking at a command.
+
+    An unclosed `$(` is found with a quote-aware scan, so `echo 'a $('` (quoted text) and
+    `echo "\\$("` (escaped) do not open one. A join that has not closed after
+    _MAX_JOINED_LINES physical lines is abandoned: its first line is yielded alone and the
+    scan restarts on the next one, so one stray `$(` cannot swallow the rest of a script.
     """
-    buf = ""
-    for raw in body.splitlines():
-        buf = (buf + " " + raw.strip()) if buf else raw
-        t = buf.rstrip()
-        if t.endswith("\\"):
-            buf = t[:-1]
-            continue
-        if t.endswith("|") or buf.count("$(") > buf.count(")"):
-            continue
-        yield buf
-        buf = ""
-    if buf:
-        yield buf
+    lines = body.splitlines()
+    i, n = 0, len(lines)
+    while i < n:
+        parts: list[str] = []
+        state: list = [[], False, False, False]
+        j, open_run, closed = i, 0, False
+        while j < n:
+            raw = lines[j]
+            piece = raw if not parts else raw.strip()
+            j += 1
+            stripped = piece.rstrip()
+            if stripped.endswith("\\"):
+                parts.append(stripped[:-1])
+                _open_substitutions(raw.rstrip()[:-1], state)
+                open_run = 0
+                continue
+            parts.append(piece)
+            _open_substitutions(raw, state)
+            if stripped.endswith("|") or (not stripped and len(parts) > 1
+                                          and parts[-2].rstrip().endswith("|")):
+                open_run = 0
+                continue
+            if not any(e[0] for e in state[0]):
+                closed = True
+                break
+            # Only an unclosed $( keeps this join going. Bound it.
+            open_run += 1
+            if open_run >= _MAX_JOINED_LINES:
+                break
+        if closed or j - i == 1 or (j >= n and open_run == 0):
+            yield " ".join(parts)
+            i = j
+        else:
+            yield lines[i]
+            i += 1
 
 
 def _defaults_run(container) -> dict:
@@ -676,7 +885,11 @@ def _shell_sets_pipefail(step: dict, job: dict, doc: dict | None) -> bool:
     shell = _effective_shell(step, job, doc)
     if shell is None:
         return False
-    if shell == "bash":
+    # The runner looks the name up case-insensitively (ScriptHandlerHelpers.cs keys its
+    # template table with StringComparer.OrdinalIgnoreCase), so `shell: Bash` gets the
+    # pipefail template too. On a case-sensitive file system the binary `Bash` is then
+    # not found and the step errors out, which fails it: either way nothing is masked.
+    if shell.lower() == "bash":
         return True
     # Only options BEFORE the {0} placeholder configure the shell; anything
     # after it is an argument to the script, so `bash -e {0} # pipefail`
@@ -684,9 +897,35 @@ def _shell_sets_pipefail(step: dict, job: dict, doc: dict | None) -> bool:
     return bool(_PIPEFAIL_OPT.search(shell.split("{0}", 1)[0]))
 
 
+def _shell_kind(step: dict, job: dict, doc: dict | None) -> str:
+    """Which language the step's script is written in, for the fix advice.
+
+    'pwsh' for pwsh or powershell, 'cmd' for cmd, 'python' for python, and 'sh' for
+    everything else (bash, sh, an unset shell on Linux or macOS, a custom template). The
+    name is compared case-insensitively, as the runner does, and a path or `.exe` suffix on
+    the program is ignored.
+    """
+    shell = _effective_shell(step, job, doc)
+    if not shell:
+        return "sh"
+    words = shell.split()
+    if not words:
+        return "sh"
+    prog = re.split(r"[\\/]", words[0])[-1].lower()
+    if prog.endswith(".exe"):
+        prog = prog[:-4]
+    if prog in ("pwsh", "powershell"):
+        return "pwsh"
+    if prog == "cmd":
+        return "cmd"
+    if re.fullmatch(r"python[0-9.]*", prog):
+        return "python"
+    return "sh"
+
+
 # A child shell given a script that pipes and does not set pipefail itself.
 _NESTED_SHELL_PIPE = re.compile(
-    r"""\b(?:ba)?sh\s+-c\s+(?:"(?:(?!pipefail)[^"])*\|(?:(?!pipefail)[^"])*"|'(?:(?!pipefail)[^'])*\|(?:(?!pipefail)[^'])*')""")
+    r"""\b(?:ba)?sh\s+(?:-[A-Za-z]+\s+)*-[A-Za-z]*c\s+(?:"(?:(?!pipefail)[^"])*\|(?:(?!pipefail)[^"])*"|'(?:(?!pipefail)[^'])*\|(?:(?!pipefail)[^'])*')""")
 
 
 def _runs_powershell(step: dict, job: dict, doc: dict | None) -> bool:
@@ -717,16 +956,31 @@ def _runs_powershell(step: dict, job: dict, doc: dict | None) -> bool:
 _NOT_WINDOWS_LABEL = re.compile(r"linux|ubuntu|macos|darwin|\bmac\b|osx", re.I)
 
 
+def _runs_on_labels(runs_on) -> list:
+    """The string labels of a runs-on value: a label, a list of labels for ONE runner, or
+    the `{group: ..., labels: ...}` mapping form, whose `labels` is a label or a list.
+    A group name says which pool, not which OS, so it is not read as a label."""
+    if isinstance(runs_on, dict):
+        runs_on = runs_on.get("labels")
+    if isinstance(runs_on, list):
+        return [l for l in runs_on if isinstance(l, str)]
+    if isinstance(runs_on, str):
+        return [runs_on]
+    return []
+
+
 def _names_windows(runs_on) -> bool:
-    """A runs-on (a label, or a list of labels for ONE runner) names a Windows runner.
+    """A runs-on (a label, a list of labels for ONE runner, or a group/labels mapping)
+    names a Windows runner.
 
     A label must say windows and none may say Linux or macOS: `[self-hosted, linux,
     windows-cross-build]` is a Linux runner that builds for Windows, and treating it as
-    Windows would hide its pipelines. 1.0.1 matched the substring alone. A matrix
-    expression is not resolved.
+    Windows would hide its pipelines. 1.0.1 matched the substring alone. A label that
+    names both (`windows-mac-builder`, `ubuntu-windows-builder`) is ambiguous; it is not
+    treated as Windows, so its steps are judged and reported rather than skipped. A
+    matrix expression is not resolved.
     """
-    labels = [l for l in (runs_on if isinstance(runs_on, list) else [runs_on])
-              if isinstance(l, str)]
+    labels = _runs_on_labels(runs_on)
     if any(_NOT_WINDOWS_LABEL.search(l) for l in labels):
         return False
     return any("${{" not in l and "windows" in l.lower() for l in labels)
@@ -736,12 +990,12 @@ def _clearly_non_windows(runs_on) -> bool:
     """True only when a literal runs-on names Linux or macOS (and is therefore not Windows).
 
     A matrix expression, an empty value, or a self-hosted label with no OS word is not
-    clear, and the caller treats those as 1.0.1 did.
+    clear, and the caller treats those as 1.0.1 did. The mapping form is read through its
+    `labels`, like a list.
     """
     if _names_windows(runs_on):
         return False
-    labels = [l for l in (runs_on if isinstance(runs_on, list) else [runs_on])
-              if isinstance(l, str) and "${{" not in l]
+    labels = [l for l in _runs_on_labels(runs_on) if "${{" not in l]
     return any(_NOT_WINDOWS_LABEL.search(l) for l in labels)
 
 
@@ -830,6 +1084,120 @@ def _pipefail_toggle(cmd: str):
     return state
 
 
+_HEREDOC = re.compile(r"(?<!<)<<(-?)\s*(['\"]?)([A-Za-z_][A-Za-z0-9_.-]*)\2")
+
+
+def _heredoc_delimiters(line: str) -> list[str]:
+    """Delimiters of the here-documents this physical line opens, in order.
+
+    `<<<` (a here-string) opens none. An operator inside single quotes or after a comment
+    is text. Double quotes are not tracked here, which errs toward treating a line as
+    opening a here-document; the body is then still analysed, only in its own scope.
+    """
+    quoted, in_single, end = set(), False, len(line)
+    for i, c in enumerate(line):
+        if c == "'":
+            in_single = not in_single
+            continue
+        if in_single:
+            quoted.add(i)
+        elif c == "#" and (i == 0 or line[i - 1] in " \t;&|"):
+            end = i
+            break
+    return [m.group(3) for m in _HEREDOC.finditer(line, 0, end)
+            if m.start() not in quoted and not line[m.end():].startswith("<")]
+
+
+def _script_chunks(body: str):
+    """Split a run: script into ("code", text) and ("heredoc", text) chunks.
+
+    A here-document body is data handed to a command (`cat > s.sh <<'EOF'`), not lines the
+    step's shell runs, so a `set -o pipefail` inside it must not change the step's state.
+    The body is still analysed, in its own scope, because it is often a script fed to a
+    child shell (`bash <<EOF`).
+    """
+    code: list[str] = []
+    lines = body.splitlines()
+    i, n = 0, len(lines)
+    while i < n:
+        line = lines[i]
+        code.append(line)
+        i += 1
+        for delim in _heredoc_delimiters(line):
+            doc: list[str] = []
+            while i < n and lines[i].strip() != delim:
+                doc.append(lines[i])
+                i += 1
+            i += 1                          # the terminator line
+            if code:
+                yield "code", "\n".join(code)
+                code = []
+            yield "heredoc", "\n".join(doc)
+    if code:
+        yield "code", "\n".join(code)
+
+
+# `name() {`, `name()`, `function name {`, `function name() {` on a line of its own.
+_FUNC_START = re.compile(
+    r"^\s*(?:function\s+[A-Za-z_][A-Za-z0-9_:.-]*(?:\s*\(\s*\))?|[A-Za-z_][A-Za-z0-9_:.-]*\s*\(\s*\))"
+    r"\s*\{?\s*$")
+
+
+_FILTER_CMDLET = {"tee": "Tee-Object", "sort": "Sort-Object"}
+
+
+def _d3_text(kind: str, label: str, job: str, filt: str) -> tuple[str, str]:
+    """(detail, repro) for a D3 finding, with fix advice for the step's own shell.
+
+    The PowerShell advice was checked by running pwsh 7.7 on Linux with the runner's own
+    script wrapper (`$ErrorActionPreference = 'stop'` before, the `exit $LASTEXITCODE` line
+    after): a failing native command piped to native tee or sort leaves the step green; the
+    preference variable, a capture followed by a $LASTEXITCODE check, and Tee-Object or
+    Sort-Object followed by the check all turn it red. `Select-Object -First` stops the
+    upstream early and loses the code, so it is not suggested.
+    """
+    if kind == "pwsh":
+        cmdlet = _FILTER_CMDLET.get(filt)
+        alt = (f" or pipe into {cmdlet} instead of the native '{filt}' and add "
+               f"`if ($LASTEXITCODE) {{ exit $LASTEXITCODE }}` on the next line"
+               if cmdlet else "")
+        detail = (f"step '{label}' in job '{job}' ends a pipeline with '{filt}'. Under pwsh a "
+                  f"failed native command does not stop the step: the runner exits with the "
+                  f"last native exit code, and the native '{filt}' at the end of this pipeline "
+                  f"replaces it, so a failure upstream of the pipe is not seen.")
+        repro = (f"Make the command before '| {filt}' fail. The step still succeeds. Set "
+                 f"`$PSNativeCommandUseErrorActionPreference = $true` at the top of the step "
+                 f"(PowerShell 7.3 or later) so a failing native command stops it, or capture "
+                 f"the output first (`$out = command`), check "
+                 f"`if ($LASTEXITCODE) {{ exit $LASTEXITCODE }}`, then filter $out{alt}.")
+        return detail, repro
+    if kind == "cmd":
+        detail = (f"step '{label}' in job '{job}' ends a pipeline with '{filt}'. Under cmd the "
+                  f"pipeline's status is {filt}'s, and cmd does not stop at a failed command, "
+                  f"so a failure upstream of the pipe is not seen.")
+        repro = (f"Make the command before '| {filt}' fail. The step still succeeds. cmd has "
+                 f"no pipefail: redirect the command's output to a file instead of piping it "
+                 f"(`command > out.txt`), add `if errorlevel 1 exit /b 1` on the next line, "
+                 f"then filter the file.")
+        return detail, repro
+    if kind == "python":
+        detail = (f"step '{label}' in job '{job}' ends a pipeline with '{filt}' inside Python "
+                  f"code (shell: python). If that text reaches a shell, for example through "
+                  f"subprocess with shell=True, /bin/sh runs it without pipefail, so the "
+                  f"pipeline's status is {filt}'s and a failure upstream of the pipe is not seen.")
+        repro = (f"Make the command before '| {filt}' fail. The call still returns {filt}'s "
+                 f"status. Run it as ['bash', '-o', 'pipefail', '-c', command] with "
+                 f"check=True, or drop the pipe and check each process's return code.")
+        return detail, repro
+    detail = (f"step '{label}' in job '{job}' ends a pipeline with "
+              f"'{filt}' and does not set pipefail. The pipeline's status is "
+              f"{filt}'s, so a failure upstream of the pipe is not seen and "
+              f"does not stop the step.")
+    repro = (f"Make the command before '| {filt}' fail. That line still "
+             f"succeeds and the step carries on. Add 'set -o pipefail' and it fails correctly.")
+    return detail, repro
+
+
 def d3_pipe_masked_exit(jobs: dict, doc: dict | None = None) -> list[Finding]:
     """A run: step whose exit status is the LAST command in a pipe, with no pipefail.
 
@@ -867,18 +1235,43 @@ def d3_pipe_masked_exit(jobs: dict, doc: dict | None = None) -> list[Finding]:
             # pipe, and after it had been disabled, and suppressed the step each time.
             pipefail_on = outer_pipefail
             commands = []
-            for logical in _logical_lines(body):
-                if logical.strip().startswith("#"):
-                    continue
-                for cmd in _split_commands(logical.strip()):
-                    t = _pipefail_toggle(cmd)
-                    if t is not None:
-                        pipefail_on = t
-                    elif not pipefail_on or _NESTED_SHELL_PIPE.search(cmd):
-                        # A child `bash -c "a | b"` starts WITHOUT pipefail whatever the
-                        # parent has: numpy linux.yml custom_checks runs
-                        # `bash -c "! vulture ... | grep ..."` under a workflow default of bash.
-                        commands.append(_drop_pipefail_subshells(cmd))
+            # A here-document body and a function body are their own scope: a
+            # `set -o pipefail` inside them does not cover the lines after them. 1.0.2 let a
+            # `set -o pipefail` written into a here-doc file, or inside a function that is
+            # never called, silence every later pipeline in the step.
+            for chunk_kind, chunk in _script_chunks(body):
+                chunk_saved = pipefail_on
+                fn_saved: list[bool] = []
+                turned_off = False
+                for logical in _logical_lines(chunk):
+                    if logical.strip().startswith("#"):
+                        continue
+                    if _FUNC_START.match(logical):
+                        fn_saved.append(pipefail_on)
+                        continue
+                    if fn_saved and logical.strip().startswith("}"):
+                        pipefail_on = fn_saved.pop() and not turned_off
+                        continue
+                    for cmd in _split_commands(logical.strip()):
+                        t = _pipefail_toggle(cmd)
+                        if t is not None:
+                            pipefail_on = t
+                            if not t and (fn_saved or chunk_kind == "heredoc"):
+                                turned_off = True
+                        elif not pipefail_on or _NESTED_SHELL_PIPE.search(cmd):
+                            # A child `bash -c "a | b"` starts WITHOUT pipefail whatever the
+                            # parent has: numpy linux.yml custom_checks runs
+                            # `bash -c "! vulture ... | grep ..."` under a workflow default
+                            # of bash.
+                            commands.append(_drop_pipefail_subshells(cmd))
+                if fn_saved:
+                    pipefail_on = fn_saved[0] and not turned_off
+                if chunk_kind == "heredoc":
+                    # Only a `set -o pipefail` stays inside the scope. A `set +o pipefail`
+                    # there is still assumed to reach the lines after it (the function may
+                    # be called, the here-document may be sourced), so nothing 1.0.2
+                    # reported after it is lost.
+                    pipefail_on = chunk_saved and not turned_off
             for line in commands:
                 if "|" not in line or "||" in line:
                     continue
@@ -902,22 +1295,8 @@ def d3_pipe_masked_exit(jobs: dict, doc: dict | None = None) -> list[Finding]:
                     seen_here.add((name, id(step), segment, filt))
                     tail = [filt]
                     label = step.get("name") or line[:40]
-                    if _shell_is_powershell(step, job, doc):
-                        detail = (f"step '{label}' in job '{name}' ends a pipeline with "
-                                  f"'{tail[0]}'. Under pwsh, a native tail replaces $LASTEXITCODE, "
-                                  f"so a failure upstream of the pipe is not seen and does not stop "
-                                  f"the step.")
-                        repro = (f"Make the command before '| {tail[0]}' fail. That line still "
-                                 f"succeeds and the step carries on. Check $LASTEXITCODE after the "
-                                 f"command in front of the pipe, or do not pipe native output to a "
-                                 f"native tail, and it fails correctly.")
-                    else:
-                        detail = (f"step '{label}' in job '{name}' ends a pipeline with "
-                                  f"'{tail[0]}' and does not set pipefail. The pipeline's status is "
-                                  f"{tail[0]}'s, so a failure upstream of the pipe is not seen and "
-                                  f"does not stop the step.")
-                        repro = (f"Make the command before '| {tail[0]}' fail. That line still "
-                                 f"succeeds and the step carries on. Add 'set -o pipefail' and it fails correctly.")
+                    detail, repro = _d3_text(_shell_kind(step, job, doc), label, name,
+                                             tail[0])
                     found.append(Finding(
                         detector="D3",
                         job=name,
@@ -1270,7 +1649,61 @@ def active_detectors():
     return DETECTORS
 
 
+# Bounds on the parsed document. YAML aliases share one node in memory but every walk
+# (and the json.dumps behind D1's job text) expands them, so a 600-byte "billion laughs"
+# file took minutes. The expanded size is counted once per distinct node, in linear time,
+# before any detector runs. Real workflows are far below both caps: the largest file in
+# the pinned 919-file corpus expands to a few tens of thousands of nodes.
+MAX_EXPANDED_NODES = 1_000_000
+MAX_NESTING = 256
+
+
+def check_document(doc) -> None:
+    """Raise AnalysisLimitError when the document, with aliases expanded, is too large or
+    too deeply nested to analyse in bounded time."""
+    size: dict[int, int] = {}
+    depth: dict[int, int] = {}
+    stack = [(doc, False)]
+    while stack:
+        node, done = stack.pop()
+        if not isinstance(node, (dict, list)):
+            continue
+        key = id(node)
+        if key in size and not done:
+            continue
+        kids = [v for kv in node.items() for v in kv] if isinstance(node, dict) else node
+        kids = [k for k in kids if isinstance(k, (dict, list))]
+        if not done:
+            size[key] = -1                      # in progress
+            stack.append((node, True))
+            for k in kids:
+                if id(k) not in size:
+                    stack.append((k, False))
+            continue
+        n_total = 1 + len(node) * (2 if isinstance(node, dict) else 1)
+        d = 0
+        for k in kids:
+            if size.get(id(k)) == -1:
+                raise AnalysisLimitError("document refers to itself through a YAML alias")
+            n_total += size.get(id(k), 0)
+            d = max(d, depth.get(id(k), 0))
+            if n_total > MAX_EXPANDED_NODES:
+                raise AnalysisLimitError(
+                    f"document expands to more than {MAX_EXPANDED_NODES} YAML nodes "
+                    f"(aliases are counted each time they are used)")
+        size[key] = n_total
+        depth[key] = d + 1
+        if d + 1 > MAX_NESTING:
+            raise AnalysisLimitError(f"document is nested more than {MAX_NESTING} levels deep")
+
+
 def scan_workflow(doc: dict, base: pathlib.Path | None = None) -> list[Finding]:
+    """Every finding for one parsed workflow document.
+
+    Raises AnalysisLimitError when the document is too large or nested to analyse in
+    bounded time; the CLI reports that file as unreadable (exit 2), never as clean.
+    """
+    check_document(doc)
     jobs = (doc or {}).get("jobs") or {}
     if not isinstance(jobs, dict):
         return []

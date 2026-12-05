@@ -1,0 +1,1221 @@
+{
+ "cases": {
+  "crash#0 c1 defaults: 5": [],
+  "crash#1 c2 defaults.run: 5": [],
+  "crash#10 c11 include: 5": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'cargo build | tee b.log' in job 'b' ends a pipeline with 'tee' and does not set pipefail. The pipeline's status is tee's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "crash#11 c12 include: [5]": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'cargo build | tee b.log' in job 'b' ends a pipeline with 'tee' and does not set pipefail. The pipeline's status is tee's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "crash#12 c13 include os null": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'cargo build | tee b.log' in job 'b' ends a pipeline with 'tee' and does not set pipefail. The pipeline's status is tee's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "crash#13 c14 runs-on 5": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'cargo build | tee b.log' in job 'b' ends a pipeline with 'tee' and does not set pipefail. The pipeline's status is tee's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "crash#14 c15 runs-on null": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'cargo build | tee b.log' in job 'b' ends a pipeline with 'tee' and does not set pipefail. The pipeline's status is tee's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "crash#15 c16 runs-on [5, windows]": [],
+  "crash#16 c17 matrix int keys": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'cargo build | tee b.log' in job 'b' ends a pipeline with 'tee' and does not set pipefail. The pipeline's status is tee's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "crash#17 c18 matrix.os.x into list": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'cargo build | tee b.log' in job 'b' ends a pipeline with 'tee' and does not set pipefail. The pipeline's status is tee's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "crash#18 c19 empty os list": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'cargo build | tee b.log' in job 'b' ends a pipeline with 'tee' and does not set pipefail. The pipeline's status is tee's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "crash#19 c20 strategy null": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'cargo build | tee b.log' in job 'b' ends a pipeline with 'tee' and does not set pipefail. The pipeline's status is tee's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "crash#2 c3 defaults: []": [],
+  "crash#20 c21 shell: pwsh only spaces in defaults": [],
+  "crash#3 c4 job defaults: str": [],
+  "crash#4 c5 shell: 5": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'cargo build | tee b.log' in job 'b' ends a pipeline with 'tee' and does not set pipefail. The pipeline's status is tee's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "crash#5 c6 shell: [pwsh]": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'cargo build | tee b.log' in job 'b' ends a pipeline with 'tee' and does not set pipefail. The pipeline's status is tee's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "crash#6 c7 shell: '   '": [],
+  "crash#7 c8 strategy: 5": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'cargo build | tee b.log' in job 'b' ends a pipeline with 'tee' and does not set pipefail. The pipeline's status is tee's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "crash#8 c9 matrix: 5": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'cargo build | tee b.log' in job 'b' ends a pipeline with 'tee' and does not set pipefail. The pipeline's status is tee's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "crash#9 c10 os: 5": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'cargo build | tee b.log' in job 'b' ends a pipeline with 'tee' and does not set pipefail. The pipeline's status is tee's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "dgfx1/LS comment": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'ps aux | tr -d x' in job 'b' ends a pipeline with 'tr' and does not set pipefail. The pipeline's status is tr's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "dgfx1/bs-continuation comment smuggle": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'ps aux | tr -d x' in job 'b' ends a pipeline with 'tr' and does not set pipefail. The pipeline's status is tr's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "dgfx1/bs-continuation smuggle df sort": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'df -h | sort -k5' in job 'b' ends a pipeline with 'sort' and does not set pipefail. The pipeline's status is sort's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "dgfx1/nbsp comment": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'ps aux | head -5' in job 'b' ends a pipeline with 'head' and does not set pipefail. The pipeline's status is head's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "dgfx1/nbsp head": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'ps\u00a0aux | head -5' in job 'b' ends a pipeline with 'head' and does not set pipefail. The pipeline's status is head's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "dgfx1/pw bash -c nested": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'bash -c \"false | head\" | tee log' in job 'b' ends a pipeline with 'tee' and does not set pipefail. The pipeline's status is tee's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "dgfx1/pw cmd /c nested": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'cmd /c \"cargo build | findstr x\" | tee l' in job 'b' ends a pipeline with 'tee' and does not set pipefail. The pipeline's status is tee's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "dgfx1/pw findstr mid tee": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'cargo test | findstr ok | tee out.txt' in job 'b' ends a pipeline with 'tee' and does not set pipefail. The pipeline's status is tee's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "dgfx1/pw head native tail": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'cargo build | head -5' in job 'b' ends a pipeline with 'head' and does not set pipefail. The pipeline's status is head's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "dgfx1/pw jq mid tee": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'cargo metadata | jq -r .x | tee out.txt' in job 'b' ends a pipeline with 'tee' and does not set pipefail. The pipeline's status is tee's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "dgfx1/pw open-string smuggle": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'cargo build | sort \"Length' in job 'b' ends a pipeline with 'sort' and does not set pipefail. The pipeline's status is sort's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "dgfx1/pw open-string smuggle sq": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'cargo build | sort 'Length' in job 'b' ends a pipeline with 'sort' and does not set pipefail. The pipeline's status is sort's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "dgfx1/pw pwsh -c nested": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'pwsh -c \"cargo build | findstr x\" | tee ' in job 'b' ends a pipeline with 'tee' and does not set pipefail. The pipeline's status is tee's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "dgfx1/pw stop parsing": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'cargo build --% | tee log' in job 'b' ends a pipeline with 'tee' and does not set pipefail. The pipeline's status is tee's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "dgfx1/pw tee then sort": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'cargo build | sort | tee log' in job 'b' ends a pipeline with 'tee' and does not set pipefail. The pipeline's status is tee's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "dgfx1/pw unicode dash": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'cargo build | tee log \u2013Append' in job 'b' ends a pipeline with 'tee' and does not set pipefail. The pipeline's status is tee's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "dgfx1/sort $VAR": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'ps aux | sort $SORTARGS' in job 'b' ends a pipeline with 'sort' and does not set pipefail. The pipeline's status is sort's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "dgfx1/sort --compress abbrev": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'ps aux | sort --compress=sh' in job 'b' ends a pipeline with 'sort' and does not set pipefail. The pipeline's status is sort's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "dgfx1/sort --o abbrev": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'df -h | sort --o=disk.txt' in job 'b' ends a pipeline with 'sort' and does not set pipefail. The pipeline's status is sort's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "dgfx1/sort --out abbrev": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'df -h | sort --out disk.txt' in job 'b' ends a pipeline with 'sort' and does not set pipefail. The pipeline's status is sort's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "dgfx1/tab sep": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'df\t-h | tail -1' in job 'b' ends a pipeline with 'tail' and does not set pipefail. The pipeline's status is tail's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "dgfx2/diag folded": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'df -h | tail -1' in job 'b' ends a pipeline with 'tail' and does not set pipefail. The pipeline's status is tail's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "dgfx2/include adds linux": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'cargo test | findstr ok | tee log' in job 'b' ends a pipeline with 'tee' and does not set pipefail. The pipeline's status is tee's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "dgfx2/include only windows": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'cargo test | findstr ok | tee log' in job 'b' ends a pipeline with 'tee' and does not set pipefail. The pipeline's status is tee's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "dgfx2/include-override combo no os": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'cargo test | findstr ok | tee log' in job 'b' ends a pipeline with 'tee' and does not set pipefail. The pipeline's status is tee's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "dgfx2/pw comment+tee": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'cargo build | tee log' in job 'b' ends a pipeline with 'tee' and does not set pipefail. The pipeline's status is tee's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "dgfx2/pw tab": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'cargo\tbuild\t|\ttee log' in job 'b' ends a pipeline with 'tee' and does not set pipefail. The pipeline's status is tee's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "dgfx2/pw tee one-line literal": [],
+  "dgfx2/realistic findstr mid (literal)": [],
+  "dgfx2/realistic findstr mid (matrix)": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'pip install . 2>&1 | findstr /v DEPRECAT' in job 'b' ends a pipeline with 'tee' and does not set pipefail. The pipeline's status is tee's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "dgfx2/self-hosted cross label": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'cargo test | findstr ok | tee log' in job 'b' ends a pipeline with 'tee' and does not set pipefail. The pipeline's status is tee's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "dgfx2/shared: bs join then comment": [],
+  "diag#0 d0 df|tail plain": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'df -h . | tail -1' in job 'b' ends a pipeline with 'tail' and does not set pipefail. The pipeline's status is tail's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "diag#1 d1 group to GITHUB_OUTPUT": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'df -h /data | tail -1' in job 'b' ends a pipeline with 'tail' and does not set pipefail. The pipeline's status is tail's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "diag#10 d10 GITHUB_ENV": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'df -h | tail -1 >> $GITHUB_ENV' in job 'b' ends a pipeline with 'tail' and does not set pipefail. The pipeline's status is tail's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "diag#11 d11 procsub": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'cat <(df -h | tail -1)' in job 'b' ends a pipeline with 'tail' and does not set pipefail. The pipeline's status is tail's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "diag#12 d12 |&": [],
+  "diag#13 d13 continuation": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'df -h .  | tail -1 > out.txt' in job 'b' ends a pipeline with 'tail' and does not set pipefail. The pipeline's status is tail's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "diag#14 d14 comment &": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'df -h . | tail -1' in job 'b' ends a pipeline with 'tail' and does not set pipefail. The pipeline's status is tail's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "diag#15 d15 sed tail": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'ps aux | sed -n 1,5p' in job 'b' ends a pipeline with 'sed' and does not set pipefail. The pipeline's status is sed's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "diag#16 d16 awk": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'df | awk '{print $4}'' in job 'b' ends a pipeline with 'awk' and does not set pipefail. The pipeline's status is awk's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "diag#17 d17 last grep": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'ps aux | grep myserver' in job 'b' ends a pipeline with 'grep' and does not set pipefail. The pipeline's status is grep's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "diag#18 d18 sort -o": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'ps aux | sort -o ps.txt' in job 'b' ends a pipeline with 'sort' and does not set pipefail. The pipeline's status is sort's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "diag#19 d19 dev/null.log": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'df | tail -1 > /dev/null.log' in job 'b' ends a pipeline with 'tail' and does not set pipefail. The pipeline's status is tail's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "diag#2 d2 exec > GITHUB_STEP_SUMMARY": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'df -h /data | tail -1' in job 'b' ends a pipeline with 'tail' and does not set pipefail. The pipeline's status is tail's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "diag#20 d20 subshell": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step '(df -h | tail -1) > out' in job 'b' ends a pipeline with 'tail' and does not set pipefail. The pipeline's status is tail's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "diag#21 d21 brace one line": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step '{ df -h | tail -1' in job 'b' ends a pipeline with 'tail' and does not set pipefail. The pipeline's status is tail's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "diag#22 d22 background &": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'df -h | tail -1 &' in job 'b' ends a pipeline with 'tail' and does not set pipefail. The pipeline's status is tail's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "diag#23 d23 env VAR cmd": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'env FOO=1 make test | tail' in job 'b' ends a pipeline with 'tail' and does not set pipefail. The pipeline's status is tail's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "diag#24 d24 xargs": [],
+  "diag#25 d25 heredoc": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'df -h | tail -1 <<EOF' in job 'b' ends a pipeline with 'tail' and does not set pipefail. The pipeline's status is tail's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "diag#26 d26 open quote": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'df -h \"x | tail -1' in job 'b' ends a pipeline with 'tail' and does not set pipefail. The pipeline's status is tail's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "diag#27 d27 fc-cache": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'fc-cache -f -v 2>&1 | tail -5' in job 'b' ends a pipeline with 'tail' and does not set pipefail. The pipeline's status is tail's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "diag#28 d28 pipe into while": [],
+  "diag#29 d29 1>&2 ok": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'df -h | tail -1 >&2' in job 'b' ends a pipeline with 'tail' and does not set pipefail. The pipeline's status is tail's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "diag#3 d3 fd3 to GITHUB_OUTPUT": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'df --output=avail /data | tail -1 >&3' in job 'b' ends a pipeline with 'tail' and does not set pipefail. The pipeline's status is tail's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "diag#30 d30 && chain": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'df -h | tail -1' in job 'b' ends a pipeline with 'tail' and does not set pipefail. The pipeline's status is tail's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "diag#31 d31 if block body": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'df -h | tail -1' in job 'b' ends a pipeline with 'tail' and does not set pipefail. The pipeline's status is tail's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "diag#32 d32 set -x and output via script": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'df -h | tail -1' in job 'b' ends a pipeline with 'tail' and does not set pipefail. The pipeline's status is tail's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "diag#4 d4 function captured": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'df -h /data | tail -1' in job 'b' ends a pipeline with 'tail' and does not set pipefail. The pipeline's status is tail's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "diag#5 d5 loop redirect": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'df -h $d | tail -1' in job 'b' ends a pipeline with 'tail' and does not set pipefail. The pipeline's status is tail's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "diag#6 d6 $(...) capture": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'FREE=$(df -h /data | tail -1)' in job 'b' ends a pipeline with 'tail' and does not set pipefail. The pipeline's status is tail's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "diag#7 d7 backtick": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'FREE=`df -h /data | tail -1`' in job 'b' ends a pipeline with 'tail' and does not set pipefail. The pipeline's status is tail's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "diag#8 d8 tee": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'df -h | tee disk.txt' in job 'b' ends a pipeline with 'tee' and does not set pipefail. The pipeline's status is tee's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "diag#9 d9 redirect file": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'df -h | tail -1 > disk.txt' in job 'b' ends a pipeline with 'tail' and does not set pipefail. The pipeline's status is tail's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "fx/d_andand": [
+   [
+    "D3",
+    "d",
+    "exit status masked by a pipe",
+    "step 'df -h | tail -1' in job 'd' ends a pipeline with 'tail' and does not set pipefail. The pipeline's status is tail's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "fx/d_awk_getline": [],
+  "fx/d_awk_pipe_cmd": [],
+  "fx/d_awk_print_file": [
+   [
+    "D3",
+    "d",
+    "exit status masked by a pipe",
+    "step 'ps aux | awk '{print > \"procs.txt\"}'' in job 'd' ends a pipeline with 'awk' and does not set pipefail. The pipeline's status is awk's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "fx/d_background_mid": [
+   [
+    "D3",
+    "d",
+    "exit status masked by a pipe",
+    "step 'df -h | tail -1 & python -m pytest | tai' in job 'd' ends a pipeline with 'tail' and does not set pipefail. The pipeline's status is tail's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "fx/d_devnull_prefix": [
+   [
+    "D3",
+    "d",
+    "exit status masked by a pipe",
+    "step 'ps aux | head > /dev/null.log' in job 'd' ends a pipeline with 'head' and does not set pipefail. The pipeline's status is head's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "fx/d_df_awk_exit": [
+   [
+    "D3",
+    "d",
+    "exit status masked by a pipe",
+    "step 'df -P / | awk 'NR==2 && $5+0 > 90 {exit ' in job 'd' ends a pipeline with 'awk' and does not set pipefail. The pipeline's status is awk's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "fx/d_env_cmd": [
+   [
+    "D3",
+    "d",
+    "exit status masked by a pipe",
+    "step 'env -i make test | tail -5' in job 'd' ends a pipeline with 'tail' and does not set pipefail. The pipeline's status is tail's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "fx/d_grep_q_assert": [],
+  "fx/d_heredoc": [
+   [
+    "D3",
+    "d",
+    "exit status masked by a pipe",
+    "step 'ps aux | grep foo <<EOF' in job 'd' ends a pipeline with 'grep' and does not set pipefail. The pipeline's status is grep's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "fx/d_lsof_ready": [
+   [
+    "D3",
+    "d",
+    "exit status masked by a pipe",
+    "step 'lsof -i :8080 | grep LISTEN' in job 'd' ends a pipeline with 'grep' and does not set pipefail. The pipeline's status is grep's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "fx/d_newline_quoted": [
+   [
+    "D3",
+    "d",
+    "exit status masked by a pipe",
+    "step 'ps aux | grep \"a' in job 'd' ends a pipeline with 'grep' and does not set pipefail. The pipeline's status is grep's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "fx/d_nproc_jobs": [
+   [
+    "D3",
+    "d",
+    "exit status masked by a pipe",
+    "step 'nproc | tr -d ' '' in job 'd' ends a pipeline with 'tr' and does not set pipefail. The pipeline's status is tr's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "fx/d_pipe_amp": [],
+  "fx/d_printenv_var": [
+   [
+    "D3",
+    "d",
+    "exit status masked by a pipe",
+    "step 'printenv | grep -c TOKEN' in job 'd' ends a pipeline with 'grep' and does not set pipefail. The pipeline's status is grep's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "fx/d_proc_subst_out": [
+   [
+    "D3",
+    "d",
+    "exit status masked by a pipe",
+    "step 'ps aux | head > >(cat > f)' in job 'd' ends a pipeline with 'head' and does not set pipefail. The pipeline's status is head's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "fx/d_redirect_amp": [
+   [
+    "D3",
+    "d",
+    "exit status masked by a pipe",
+    "step 'ps aux | head &> procs.txt' in job 'd' ends a pipeline with 'head' and does not set pipefail. The pipeline's status is head's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "fx/d_redirect_clobber": [],
+  "fx/d_redirect_env": [
+   [
+    "D3",
+    "d",
+    "exit status masked by a pipe",
+    "step 'df -h . | tail -1 >> \"$GITHUB_ENV\"' in job 'd' ends a pipeline with 'tail' and does not set pipefail. The pipeline's status is tail's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "fx/d_redirect_ge": [
+   [
+    "D3",
+    "d",
+    "exit status masked by a pipe",
+    "step 'ps aux | head >& procs.txt' in job 'd' ends a pipeline with 'head' and does not set pipefail. The pipeline's status is head's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "fx/d_sed_combined_i": [
+   [
+    "D3",
+    "d",
+    "exit status masked by a pipe",
+    "step 'ps aux | sed -Ei s/a/b/ procs.txt' in job 'd' ends a pipeline with 'sed' and does not set pipefail. The pipeline's status is sed's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "fx/d_sed_e": [
+   [
+    "D3",
+    "d",
+    "exit status masked by a pipe",
+    "step 'ps aux | sed 's/.*/date/e'' in job 'd' ends a pipeline with 'sed' and does not set pipefail. The pipeline's status is sed's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "fx/d_sed_w": [
+   [
+    "D3",
+    "d",
+    "exit status masked by a pipe",
+    "step 'ps aux | sed -n 'w procs.txt'' in job 'd' ends a pipeline with 'sed' and does not set pipefail. The pipeline's status is sed's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "fx/d_semicolon": [
+   [
+    "D3",
+    "d",
+    "exit status masked by a pipe",
+    "step 'df -h | tail -1' in job 'd' ends a pipeline with 'tail' and does not set pipefail. The pipeline's status is tail's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "fx/d_sort_combined_o": [
+   [
+    "D3",
+    "d",
+    "exit status masked by a pipe",
+    "step 'ps aux | sort -uo procs.txt' in job 'd' ends a pipeline with 'sort' and does not set pipefail. The pipeline's status is sort's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "fx/d_tee_alias": [
+   [
+    "D3",
+    "d",
+    "exit status masked by a pipe",
+    "step 'df -h | tail -1 | tee disk.txt' in job 'd' ends a pipeline with 'tee' and does not set pipefail. The pipeline's status is tee's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "fx/d_ulimit_set": [],
+  "fx/lit": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'pip install -r r.txt | tee build.log' in job 'b' ends a pipeline with 'tee' and does not set pipefail. The pipeline's status is tee's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "fx/m_case_key": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'pip install -r requirements.txt | tee bu' in job 'b' ends a pipeline with 'tee' and does not set pipefail. The pipeline's status is tee's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "fx/m_fromjson": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'pip install -r requirements.txt | tee bu' in job 'b' ends a pipeline with 'tee' and does not set pipefail. The pipeline's status is tee's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "fx/m_include_expr": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'pip install -r requirements.txt | tee bu' in job 'b' ends a pipeline with 'tee' and does not set pipefail. The pipeline's status is tee's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "fx/m_include_linux": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'pip install -r requirements.txt | tee bu' in job 'b' ends a pipeline with 'tee' and does not set pipefail. The pipeline's status is tee's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "fx/m_include_only_win_plus_obj": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'pip install -r requirements.txt | tee bu' in job 'b' ends a pipeline with 'tee' and does not set pipefail. The pipeline's status is tee's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "fx/m_job_default_bashcustom": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'pip install -r requirements.txt | tee bu' in job 'b' ends a pipeline with 'tee' and does not set pipefail. The pipeline's status is tee's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "fx/m_label_list_values": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'pip install -r requirements.txt | tee bu' in job 'b' ends a pipeline with 'tee' and does not set pipefail. The pipeline's status is tee's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "fx/m_list_expr": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'pip install -r requirements.txt | tee bu' in job 'b' ends a pipeline with 'tee' and does not set pipefail. The pipeline's status is tee's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "fx/m_os_key_other_name_include": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'pip install -r requirements.txt | tee bu' in job 'b' ends a pipeline with 'tee' and does not set pipefail. The pipeline's status is tee's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "fx/m_pwsh_multiline_masked": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'pip install -r requirements.txt | tee bu' in job 'b' ends a pipeline with 'tee' and does not set pipefail. The pipeline's status is tee's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "fx/m_pwsh_native_filter": [],
+  "fx/m_runs_on_group": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'pip install -r requirements.txt | tee bu' in job 'b' ends a pipeline with 'tee' and does not set pipefail. The pipeline's status is tee's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "fx/m_runs_on_list": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'pip install -r requirements.txt | tee bu' in job 'b' ends a pipeline with 'tee' and does not set pipefail. The pipeline's status is tee's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "fx/m_strategy_string": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'pip install -r requirements.txt | tee bu' in job 'b' ends a pipeline with 'tee' and does not set pipefail. The pipeline's status is tee's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "fx/m_wf_default_bash": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'pip install -r requirements.txt | tee bu' in job 'b' ends a pipeline with 'tee' and does not set pipefail. The pipeline's status is tee's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "fx/m_win_true_neg_control": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'pip install -r requirements.txt | tee bu' in job 'b' ends a pipeline with 'tee' and does not set pipefail. The pipeline's status is tee's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "fx/real": [
+   [
+    "D3",
+    "build",
+    "exit status masked by a pipe",
+    "step 'Build and install' in job 'build' ends a pipeline with 'tee' and does not set pipefail. The pipeline's status is tee's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "fx/x_defaults_weird": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'false | tee x' in job 'b' ends a pipeline with 'tee' and does not set pipefail. The pipeline's status is tee's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "fx/x_diag_only_pipes": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'df | | wc' in job 'b' ends a pipeline with 'wc' and does not set pipefail. The pipeline's status is wc's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ],
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'lsof |  wc -l' in job 'b' ends a pipeline with 'wc' and does not set pipefail. The pipeline's status is wc's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "fx/x_include_none_items": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'false | tee x' in job 'b' ends a pipeline with 'tee' and does not set pipefail. The pipeline's status is tee's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "fx/x_include_scalar": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'false | tee x' in job 'b' ends a pipeline with 'tee' and does not set pipefail. The pipeline's status is tee's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "fx/x_matrix_list": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'false | tee x' in job 'b' ends a pipeline with 'tee' and does not set pipefail. The pipeline's status is tee's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "fx/x_os_empty": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'false | tee x' in job 'b' ends a pipeline with 'tee' and does not set pipefail. The pipeline's status is tee's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "fx/x_os_nested_none": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'false | tee x' in job 'b' ends a pipeline with 'tee' and does not set pipefail. The pipeline's status is tee's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "fx/x_path_deep": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'false | tee x' in job 'b' ends a pipeline with 'tee' and does not set pipefail. The pipeline's status is tee's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "fx/x_run_int": [],
+  "fx/x_runs_on_int": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'false | tee x' in job 'b' ends a pipeline with 'tee' and does not set pipefail. The pipeline's status is tee's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "fx/x_strategy_list": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'false | tee x' in job 'b' ends a pipeline with 'tee' and does not set pipefail. The pipeline's status is tee's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "fx/x_strategy_matrix_none": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'false | tee x' in job 'b' ends a pipeline with 'tee' and does not set pipefail. The pipeline's status is tee's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "mx#0 m1 include adds linux": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'cargo build | tee b.log' in job 'b' ends a pipeline with 'tee' and does not set pipefail. The pipeline's status is tee's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "mx#1 m2 include different case OS": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'cargo build | tee b.log' in job 'b' ends a pipeline with 'tee' and does not set pipefail. The pipeline's status is tee's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "mx#10 m11 job defaults shell bash with windows matrix": [],
+  "mx#11 m12 explicit pwsh on ubuntu, tee native (old also silent)": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'cargo build | tee b.log' in job 'b' ends a pipeline with 'tee'. Under pwsh, a native tail replaces $LASTEXITCODE, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "mx#12 m13 literal windows Write-Host $(git) (old silent)": [],
+  "mx#13 m14 literal windows head tail native": [],
+  "mx#14 m15 linux-labelled windows-cross": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'cargo build | tee b.log' in job 'b' ends a pipeline with 'tee' and does not set pipefail. The pipeline's status is tee's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "mx#15 m16 runs-on group dict windows": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'cargo build | tee b.log' in job 'b' ends a pipeline with 'tee' and does not set pipefail. The pipeline's status is tee's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "mx#16 m17 windows matrix but step shell: bash": [],
+  "mx#17 m18 windows matrix shell: cmd": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'cargo build | tee b.log' in job 'b' ends a pipeline with 'tee' and does not set pipefail. The pipeline's status is tee's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "mx#18 m19 windows matrix with workflow defaults shell bash": [],
+  "mx#2 m3 runs-on matrix.OS key os windows": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'cargo build | tee b.log' in job 'b' ends a pipeline with 'tee' and does not set pipefail. The pipeline's status is tee's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "mx#3 m4 label lists linux": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'cargo build | tee b.log' in job 'b' ends a pipeline with 'tee' and does not set pipefail. The pipeline's status is tee's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "mx#4 m5 exclude removes linux (still flagged ok)": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'cargo build | tee b.log' in job 'b' ends a pipeline with 'tee' and does not set pipefail. The pipeline's status is tee's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "mx#5 m6 self-hosted label without OS word": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'cargo build | tee b.log' in job 'b' ends a pipeline with 'tee' and does not set pipefail. The pipeline's status is tee's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "mx#6 m7 matrix value expression": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'cargo build | tee b.log' in job 'b' ends a pipeline with 'tee' and does not set pipefail. The pipeline's status is tee's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "mx#7 m8 runs-on with spaces/format": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'cargo build | tee b.log' in job 'b' ends a pipeline with 'tee' and does not set pipefail. The pipeline's status is tee's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "mx#8 m9 include entry dict without os, base has os": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'cargo build | tee b.log' in job 'b' ends a pipeline with 'tee' and does not set pipefail. The pipeline's status is tee's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "mx#9 m10 nested cfg.os with include linux": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'cargo build | tee b.log' in job 'b' ends a pipeline with 'tee' and does not set pipefail. The pipeline's status is tee's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "n1/falsy-false-falls-through-to-bash-defaults": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'make | tee l' in job 'b' ends a pipeline with 'tee' and does not set pipefail. The pipeline's status is tee's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "pw#0 pw0 baseline tee last": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'cargo build --release | tee build.log' in job 'b' ends a pipeline with 'tee' and does not set pipefail. The pipeline's status is tee's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "pw#1 pw1 Write-Host $(git)": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'cargo build --release | tee build.log' in job 'b' ends a pipeline with 'tee' and does not set pipefail. The pipeline's status is tee's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "pw#10 pw10 $x = Get-X (native)": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'cargo build | tee build.log' in job 'b' ends a pipeline with 'tee' and does not set pipefail. The pipeline's status is tee's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "pw#2 pw2 ForEach-Object native": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'cargo build --release | tee build.log' in job 'b' ends a pipeline with 'tee' and does not set pipefail. The pipeline's status is tee's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "pw#3 pw3 foreach & native": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'cargo build --release | tee build.log' in job 'b' ends a pipeline with 'tee' and does not set pipefail. The pipeline's status is tee's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "pw#4 pw4 read LASTEXITCODE then native": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'cargo test | tee test.log' in job 'b' ends a pipeline with 'tee' and does not set pipefail. The pipeline's status is tee's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "pw#5 pw5 LASTEXITCODE reset": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'cargo test | tee test.log' in job 'b' ends a pipeline with 'tee' and does not set pipefail. The pipeline's status is tee's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "pw#6 pw6 echo (native)": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'cargo build | tee build.log' in job 'b' ends a pipeline with 'tee' and does not set pipefail. The pipeline's status is tee's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "pw#7 pw7 later native": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'cargo build | tee build.log' in job 'b' ends a pipeline with 'tee' and does not set pipefail. The pipeline's status is tee's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "pw#8 pw8 sort tail": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'cargo test -- --list | sort' in job 'b' ends a pipeline with 'sort' and does not set pipefail. The pipeline's status is sort's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ],
+  "pw#9 pw9 Out-File with native in arg": [
+   [
+    "D3",
+    "b",
+    "exit status masked by a pipe",
+    "step 'cargo build | tee build.log' in job 'b' ends a pipeline with 'tee' and does not set pipefail. The pipeline's status is tee's, so a failure upstream of the pipe is not seen and does not stop the step."
+   ]
+  ]
+ },
+ "version": "1.0.2"
+}

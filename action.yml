@@ -22,12 +22,14 @@
 #   public repository octocat/Hello-World, so `repo` needs api.github.com to be reachable.
 #
 # Exit status: the scan step keeps deadgate's real exit code (0 clean, 1 findings, 2 a
-# workflow file could not be read, the path is not a directory, no workflow files were
-# found, or the API could not be read) and is marked continue-on-error only so the
-# SARIF upload still runs. The last step then fails the action from that recorded outcome:
-# always on exit 2 or on a scan that never wrote an exit code, and on exit 1 when
-# fail-on-findings is 'true'. Pass allow-empty: true to treat a path with no workflow
-# files as clean (exit 0).
+# workflow file could not be read, decoded, parsed or analysed, a file is not a valid
+# workflow shape, the path is not a directory, no workflow files were found, the API could
+# not be read, or deadgate hit an internal error) and is marked continue-on-error only so
+# the SARIF upload still runs. The last step then fails the action from that recorded
+# outcome: always on exit 2 or on a scan that never wrote an exit code, whatever
+# fail-on-findings says, and on exit 1 when fail-on-findings is 'true'. On exit 2 the
+# SARIF log is still written, with executionSuccessful false. Pass allow-empty: true to
+# treat a path with no workflow files as clean (exit 0).
 #
 # setup-python changes the Python on PATH for every later step in the caller job.
 # `gh` must be on PATH when `repo` is set. GitHub-hosted runners have it. A self-hosted
@@ -132,13 +134,21 @@ runs:
           sarif|text) ;;
           *) echo "::error::format must be sarif or text, got '$DG_FORMAT'"; exit 2 ;;
         esac
-        args=("$DG_PATH" --format "$DG_FORMAT")
+        # The SARIF path is written into $GITHUB_OUTPUT below. A newline in it could add a
+        # forged output line, so it is refused (exit 2 fails the action).
+        case "$DG_SARIF" in
+          *$'\n'*|*$'\r'*) echo "::error::sarif-file must not contain a newline"; exit 2 ;;
+        esac
+        args=(--format "$DG_FORMAT")
         if [ "$DG_FORMAT" = sarif ]; then
           args+=(--output "$DG_SARIF")
         fi
         if [ -n "$DG_REPO" ]; then args+=(--repo "$DG_REPO"); fi
         if [ -n "$DG_BRANCH" ]; then args+=(--branch "$DG_BRANCH"); fi
-        if [ "$DG_ALLOW_EMPTY" = true ]; then args+=(--allow-empty); fi
+        # Compared case-insensitively, as the if: expressions on the steps below are.
+        if [ "${DG_ALLOW_EMPTY,,}" = true ]; then args+=(--allow-empty); fi
+        # `--` so a path that starts with a dash is a path, not an option.
+        args+=(-- "$DG_PATH")
         # The runner starts bash with -e. Turn it off for one command so its status can be
         # recorded, then exit with that same status: nothing here changes the result.
         set +e

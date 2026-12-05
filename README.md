@@ -54,11 +54,17 @@ confirms the job is a required check, so the run above needs a working `gh` logi
 the same tree prints `19 workflow file(s), 0 finding(s), 1 D1 and 3 D5 finding(s) not
 attributable to a required check`.
 
-Exit code is 1 when there are findings, 0 when clean, and **2 when a workflow file could not
-be parsed, the path is not a directory, or no workflow files were found** (`--allow-empty`
-turns the last one back into 0). A file it could not read is never counted as a file with no
-problems, and a scan that found nothing to read is never counted as clean. The same codes
-apply in SARIF mode, to the pre-commit hook, and to the GitHub Action.
+Exit code is 1 when there are findings, 0 when clean, and **2 when the scan could not be
+completed**: a workflow file could not be read, decoded as UTF-8, parsed or analysed, a file
+is not a valid workflow shape (an empty file, a top level that is not a mapping, `jobs` that
+is not a mapping, `steps` that is not a list, a duplicate key), an alias expansion or a
+command substitution nesting is too large to analyse safely, the path is not a directory, no
+workflow files were found (`--allow-empty` turns this one back into 0), or deadgate hit an
+internal error. Each file it gives up on is named on stderr as `UNREADABLE <path>: <reason>`,
+with no traceback. A file it could not analyse is never counted as a file with no problems,
+and a scan that found nothing to read is never counted as clean. The same codes apply in
+SARIF mode, to the pre-commit hook, and to the GitHub Action, which always fails on exit 2
+whatever `fail-on-findings` says.
 
 ### SARIF, pre-commit, and the GitHub Action
 
@@ -76,7 +82,7 @@ As a [pre-commit](https://pre-commit.com) hook (offline, never calls the GitHub 
 
 ```yaml
 - repo: https://github.com/egnaro9/deadgate
-  rev: v1.0.2
+  rev: v1.0.3
   hooks:
     - id: deadgate
 ```
@@ -150,15 +156,23 @@ does **not** catch the following, and a clean run says nothing about them.
   a gate reacts to the condition it claims to catch. A check that runs but tests nothing,
   such as an empty test selection, is out of scope.
 
-- **Windows pwsh, unchanged from 1.0.1.** D3 still skips a step with no shell set on a
-  literal Windows runner, and a step whose shell is pwsh or powershell on a Windows runner,
-  because the runner exits with the last native command's code. That skip is broader than
-  the cases that are actually safe (a later native command can replace the code), and 1.0.2
-  does not narrow it. What 1.0.2 does change: an explicit pwsh shell on a Linux or macOS
-  runner is now flagged, because `tee` and `sort` are native there; and a runs-on list that
-  names Linux or macOS is not treated as Windows just because a label contains the substring
-  "windows". A matrix-driven runs-on is still not resolved. There is no diagnostic-pipeline
+- **Windows pwsh is still skipped.** D3 skips a step with no shell set on a literal Windows
+  runner, and a step whose shell is pwsh or powershell on any runner that is not proven to
+  be Linux or macOS: a Windows label, but also `self-hosted` with no OS label, a matrix
+  expression, an empty, missing or non-string runs-on. That skip is broader than the cases
+  that are actually safe (a later native command can replace the code). An explicit pwsh
+  shell on a Linux or macOS runner is flagged, because `tee` and `sort` are native there,
+  and the advice is a PowerShell remedy (`$PSNativeCommandUseErrorActionPreference = $true`,
+  or capture the output and check `$LASTEXITCODE`), not `set -o pipefail`. A runs-on list
+  that names Linux or macOS is not treated as Windows just because a label contains the
+  substring "windows", and a single label that names both (`windows-mac-builder`) is judged
+  rather than skipped. The `{group, labels}` mapping form of runs-on is read through its
+  `labels`. A matrix-driven runs-on is still not resolved. There is no diagnostic-pipeline
   skip.
+- **cmd and python steps.** A step with `shell: cmd` or `shell: python` that pipes is
+  reported with advice for that shell (an errorlevel check for cmd, `pipefail` in the child
+  shell for python's `subprocess`), not with bash advice. Shell names are matched without
+  regard to case, as the runner does.
 
 ## Why "cannot fail"
 
@@ -810,7 +824,7 @@ That gap is the lesson worth keeping. The tool was least accurate on the reposit
 BEST CI, which is the worst place for a linter to cry wolf, and no corpus average would have
 surfaced it. The suite passed unchanged through every one of the four, 149 of it through the
 first two fixes and 161 through the second two, so not one of them was covered by anything.
-There are 613 tests now, and CI fails if that number and the suite ever drift apart again.
+There are 889 tests now, and CI fails if that number and the suite ever drift apart again.
 The check used to be `scripts/check_readme_test_count.py` here; four other repositories
 held byte-identical copies of it, so it is now
 [readme-test-count](https://github.com/egnaro9/readme-test-count), installed at a pinned

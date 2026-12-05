@@ -1,5 +1,81 @@
 # Changelog
 
+## 1.0.3
+
+Fail-closed, bounded and shell-aware. Every step 1.0.2 flagged is still flagged, except
+the two kinds documented below under "Findings removed", both false positives. The advice
+text for bash and sh steps is unchanged.
+
+Fixed (fail closed):
+- Every file deadgate cannot analyse now exits 2 and is named on stderr as
+  `UNREADABLE <path>: <reason>`, with no traceback: unreadable files (permissions, a
+  directory or broken symlink named like a workflow), bytes that are not UTF-8, YAML that
+  does not parse, duplicate keys, an empty file, and shapes GitHub rejects (a top level that
+  is not a mapping, `jobs` that is not a mapping, a job that is not a mapping, `steps` that
+  is not a list, a step that is not a mapping). Before, several of these raised an uncaught
+  exception and exited 1, the "findings" code, or were silently scanned as clean. Any
+  other internal error also exits 2, and SARIF mode still writes a log with
+  `executionSuccessful: false`.
+- The Action fails on exit 2 whatever `fail-on-findings` says, accepts a `path` that starts
+  with `-`, treats `allow-empty` without regard to case, and refuses a `sarif-file` that
+  contains a line break instead of writing it into `$GITHUB_OUTPUT`.
+
+Fixed (bounded work):
+- YAML alias expansion is capped (1,000,000 expanded nodes, nesting 256, no self
+  reference). A file over the cap exits 2 at once; 1.0.2 could spend unbounded time
+  expanding an alias bomb.
+- Command substitution scanning is linear, nesting is capped at 32 and a line may hold at
+  most 4,096 substitutions (exit 2 above that). An unclosed `$(` or quote keeps at most 64
+  lines joined, so it cannot swallow the rest of the script. Backslash and trailing-pipe
+  continuations stay unbounded and are linear.
+
+Fixed (D3 recall, findings added):
+- A quoted `|` inside the filter's arguments (`pytest | grep -E "passed|failed"`), `|&`,
+  a filter behind `sudo`, `env`, `nice`, `stdbuf`, `time` and similar wrappers
+  (`make | sudo tee log`), and `bash -ec "a | b"` are now seen.
+- `set -o pipefail` inside a here-doc body or inside a function that is not called no
+  longer covers the rest of the script. `set +o pipefail` there still turns it off, so no
+  1.0.2 finding is lost.
+
+Fixed (advice):
+- pwsh: the 1.0.2 text was wrong. A failed native command never stops a pwsh step; the
+  runner exits with the last native exit code, which the native `tee` or `sort` at the end
+  of the pipeline replaces. The advice is now `$PSNativeCommandUseErrorActionPreference =
+  $true` (PowerShell 7.3 or later), or capture the output, check `$LASTEXITCODE` and exit
+  with it, or `Tee-Object` / `Sort-Object` followed by that check. Each was run under real
+  pwsh 7.7 with the runner's own wrapper. `Select-Object -First` loses the code and is not
+  suggested.
+- `shell: cmd` and `shell: python` steps get advice for that shell instead of bash advice.
+- `runs-on: {group: ..., labels: ...}` is read through its labels for the Windows checks.
+  A group name alone says nothing about the OS.
+
+Findings removed (false positives):
+- `shell: Bash` (any case) now counts as bash with pipefail. The runner looks shell names
+  up without regard to case, so these steps had pipefail.
+- A step with no shell on a `runs-on` mapping whose labels name Windows now uses the
+  Windows default (pwsh) and is skipped, as a literal Windows label always was.
+
+Other:
+- `deadgate.sandbox` (public API, not used by the CLI, hook or Action) no longer passes
+  repository text to `sh -c`. It runs an argv list with no shell, and its docstring now
+  states what it does. In 1.0.2 a crafted comparison could run a command.
+- The sdist now ships `tests/data`, `corpus`, `bench` and the files the tests read, so the
+  suite runs from an unpacked sdist.
+
+Correction to the 1.0.2 entry below (measured again with the 1.0.1 wheel from PyPI):
+1.0.1 crashed on `defaults: 5` (AttributeError) and on a whitespace-only `shell:` on a
+Windows runner (IndexError). Both crashes exited 1 with a traceback, not 2. `defaults:
+{run: 7}` and `shell: 5` did not crash 1.0.1: it scanned them and reported the finding.
+The 1.0.2 entry is left as released.
+
+Corpus (30 public repositories, offline, D3 only): 102 D3 findings with 1.0.2, 111 with
+1.0.3. All 9 added findings are a quoted `|` in the filter's arguments. No step 1.0.2
+flagged is lost. In one step the reported pipeline changed (`lscpu | grep` instead of
+`ps aux | head`), because D3 reports one finding per step. No file that 1.0.2 scanned
+exits 2 (kubernetes has an empty workflows directory and exits 2 with both versions).
+
+Tests: 889, up from 613.
+
 ## 1.0.2
 
 Correctness and robustness for D3. This release adds no new silences: every finding 1.0.1
