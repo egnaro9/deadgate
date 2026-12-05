@@ -79,5 +79,5 @@ def test_scan_script_forwards_allow_empty():
     scan = next(s for s in _doc()["runs"]["steps"] if s.get("id") == "scan")
     assert "allow-empty" in _doc()["inputs"]
     assert _doc()["inputs"]["allow-empty"]["default"] == "false"
-    assert 'if [ "$DG_ALLOW_EMPTY" = true ]; then args+=(--allow-empty); fi' in scan["run"]
+    assert 'if [ "${DG_ALLOW_EMPTY,,}" = true ]; then args+=(--allow-empty); fi' in scan["run"]
     assert scan["env"]["DG_ALLOW_EMPTY"] == "${{ inputs.allow-empty }}"

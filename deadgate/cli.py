@@ -18,6 +18,64 @@ def workflows(root: pathlib.Path):
         yield from sorted(root.rglob(f".github/workflows/{pat}"))
 
 
+class _StrictLoader(yaml.SafeLoader):
+    """SafeLoader that refuses a mapping with the same key twice.
+
+    GitHub rejects such a workflow. PyYAML keeps the LAST value, so a scan of the parsed
+    document would silently judge a different job or step than the one a reader sees.
+    Merge keys (`<<: *anchor`) are the documented way to override and are allowed.
+    """
+
+    def construct_mapping(self, node, deep=False):
+        if isinstance(node, yaml.MappingNode):
+            seen = set()
+            for key_node, _ in node.value:
+                if key_node.tag == "tag:yaml.org,2002:merge":
+                    continue
+                if isinstance(key_node, yaml.ScalarNode):
+                    key = (key_node.tag, key_node.value)
+                    if key in seen:
+                        raise yaml.constructor.ConstructorError(
+                            None, None, f"duplicate key {key_node.value!r}",
+                            key_node.start_mark)
+                    seen.add(key)
+        return super().construct_mapping(node, deep=deep)
+
+
+def load_workflow(raw: bytes):
+    """Decode and parse one workflow file. Raises on anything that is not readable YAML."""
+    return yaml.load(raw.decode("utf-8"), Loader=_StrictLoader)
+
+
+def shape_problem(doc) -> str | None:
+    """Why this parsed document is not a workflow deadgate can judge, or None.
+
+    Each of these is a file GitHub refuses to run. Scanning it anyway found nothing and
+    exited 0, so a broken workflow read as a clean one.
+    """
+    if doc is None:
+        return "the file is empty"
+    if not isinstance(doc, dict):
+        return f"the top level is a {type(doc).__name__}, not a mapping"
+    if "jobs" not in doc:
+        return None
+    jobs = doc["jobs"]
+    if not isinstance(jobs, dict):
+        return f"jobs is a {type(jobs).__name__}, not a mapping"
+    for name, job in jobs.items():
+        if not isinstance(job, dict):
+            return f"job {name!r} is a {type(job).__name__}, not a mapping"
+        if "steps" in job:
+            steps = job["steps"]
+            if not isinstance(steps, list):
+                return f"steps of job {name!r} is a {type(steps).__name__}, not a list"
+            for i, step in enumerate(steps):
+                if not isinstance(step, dict):
+                    return (f"step {i + 1} of job {name!r} is a {type(step).__name__}, "
+                            f"not a mapping")
+    return None
+
+
 def _d5_upstream_context(x, jobs: dict, prot, workflow_callable: bool) -> str:
     """Say whether a failed upstream is still caught by some OTHER required check.
 
@@ -81,9 +139,29 @@ def main(argv: list[str] | None = None) -> int:
                     help="write the report to FILE instead of stdout")
     args = ap.parse_args(argv)
 
-    sink = open(args.output, "w", encoding="utf-8") if args.output else None
+    try:
+        sink = open(args.output, "w", encoding="utf-8") if args.output else None
+    except OSError as exc:
+        print(f"cannot write {args.output}: {exc.__class__.__name__}: {exc}", file=sys.stderr)
+        return 2
     try:
         return _scan(args, sink)
+    except Exception as exc:                            # noqa: BLE001
+        # Last line of defence. Anything unexpected is exit 2, never exit 1: 1 means
+        # "findings", and the Action lets exit 1 pass when fail-on-findings is false, so
+        # a crash reported as 1 was a green job that scanned nothing.
+        msg = f"internal error: {exc.__class__.__name__}: {exc}"
+        print(f"deadgate: {msg}", file=sys.stderr)
+        if args.format == "sarif":
+            try:
+                if sink is not None:
+                    sink.seek(0)
+                    sink.truncate()
+                log = sarif_out.build(pathlib.Path(args.path), [], {}, {}, msg)
+                (sink or sys.stdout).write(sarif_out.dumps(log))
+            except Exception:                           # noqa: BLE001
+                pass
+        return 2
     finally:
         if sink is not None:
             sink.close()
@@ -111,7 +189,12 @@ def _scan(args, sink) -> int:
         msg = f"not a directory: {root}"
         print(msg, file=sys.stderr)
         return finish(2, msg)
-    files = list(workflows(root))
+    try:
+        files = list(workflows(root))
+    except OSError as exc:
+        msg = f"cannot list {root}/.github/workflows: {exc.__class__.__name__}"
+        print(msg, file=sys.stderr)
+        return finish(2, msg)
     if not files:
         # Nothing was scanned, so nothing can be reported clean. Exiting 0 here meant
         # a gate pointed at a checkout without .github/workflows (wrong directory,
@@ -151,22 +234,32 @@ def _scan(args, sink) -> int:
     # `suppressed` is per detector, so a D5 suppressed for want of evidence is not counted
     # as a D1.
     for f in files:
+        # Refuse to report a clean result for a file we could not read, decode, parse or
+        # analyse. A failure counted as "no findings" is the exact defect this tool exists
+        # to find, and an exception that escaped here used to exit 1 ("findings") with a
+        # traceback. Every one of these is exit 2, with no partial results: the SARIF log
+        # says the run failed instead.
         try:
-            text = f.read_text()
-            doc = yaml.safe_load(text)
-        except yaml.YAMLError as exc:
-            # Refuse to report a clean result for a file we could not read. A parse
-            # failure counted as "no findings" is the exact defect this tool exists to find.
-            print(f"UNREADABLE {f}: {exc.__class__.__name__}", file=sys.stderr)
-            # No partial results: the SARIF log says the run failed instead.
+            raw = f.read_bytes()
+            text = raw.decode("utf-8")
+            doc = load_workflow(raw)
+            problem = shape_problem(doc)
+            if problem:
+                raise ValueError(problem)
+            file_findings = scan_workflow(doc, base=root)
+        except (OSError, UnicodeDecodeError, yaml.YAMLError, ValueError, TypeError,
+                AttributeError, KeyError, IndexError, RecursionError, MemoryError) as exc:
+            detail = str(exc).splitlines()[0][:200] if str(exc) else ""
+            msg = f"UNREADABLE {f}: {exc.__class__.__name__}" + (f": {detail}" if detail else "")
+            print(msg, file=sys.stderr)
             findings.clear()
             suppressed.clear()
-            return finish(2, f"UNREADABLE {f}: {exc.__class__.__name__}")
+            return finish(2, msg)
         texts[str(f)] = text
         jobs_by_file[str(f)] = (doc or {}).get("jobs") or {}
         if workflow_is_callable(doc):
             callable_files.add(str(f))
-        for x in scan_workflow(doc, base=root):
+        for x in file_findings:
             why = ""
             # D1 is reported ONLY when branch protection confirms the job is a required
             # check. Without that confirmation its claim is not checkable, and measurement
