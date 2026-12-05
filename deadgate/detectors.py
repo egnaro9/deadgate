@@ -633,20 +633,34 @@ def _effective_shell(step: dict, job: dict, doc: dict | None):
         shell = scope.get("shell") if isinstance(scope, dict) else None
         if shell is None:
             continue
-        # 1.0.1 did `str(shell).strip()` for any truthy value, so `shell: 5` and
-        # `shell: [pwsh]` were a shell line (not pwsh, not bash) rather than "no
-        # shell", which would have fallen through to the Windows default and hidden
-        # the pipeline. A blank string is returned as empty (not None), because
-        # 1.0.1 then crashed on `shell.split()[0]`; falling through would hide it.
-        if not isinstance(shell, str):
+        # 1.0.1 did `if shell: return str(shell).strip()`. A truthy non-string
+        # (`shell: 5`, `shell: [pwsh]`) is a shell line (not pwsh, not bash) and must
+        # not fall through to the Windows default. A falsy non-string (`0`, `false`,
+        # `0.0`, `[]`, `{}`) and a blank or empty string are unset and fall through
+        # to defaults, as in 1.0.1. (A whitespace-only string crashed 1.0.1 on
+        # `shell.split()[0]`; treating it as empty matches 1.0.1's `shell: ''` path.)
+        if isinstance(shell, str):
+            if shell.strip():
+                return shell.strip()
+            continue
+        if shell:
             return str(shell).strip()
-        if shell.strip():
-            return shell.strip()
-        # Blank or empty is treated as unset, as 1.0.1 did for `shell: ''` (falsy,
-        # so it fell through to the Windows default). Returning empty would flag a
-        # literal Windows step 1.0.1 left silent.
         continue
     return None
+
+
+def _shell_is_powershell(step: dict, job: dict, doc: dict | None) -> bool:
+    """True when the resolved shell line starts with pwsh or powershell.
+
+    Narrower than `_runs_powershell`: an explicit pwsh shell on a Linux or macOS
+    runner is still PowerShell, and the finding's fix advice must be a PowerShell
+    remedy, not `set -o pipefail`.
+    """
+    shell = _effective_shell(step, job, doc)
+    if not shell:
+        return False
+    words = shell.split()
+    return bool(words) and words[0].lower() in ("pwsh", "powershell")
 
 
 def _shell_sets_pipefail(step: dict, job: dict, doc: dict | None) -> bool:
@@ -888,16 +902,28 @@ def d3_pipe_masked_exit(jobs: dict, doc: dict | None = None) -> list[Finding]:
                     seen_here.add((name, id(step), segment, filt))
                     tail = [filt]
                     label = step.get("name") or line[:40]
+                    if _shell_is_powershell(step, job, doc):
+                        detail = (f"step '{label}' in job '{name}' ends a pipeline with "
+                                  f"'{tail[0]}'. Under pwsh, a native tail replaces $LASTEXITCODE, "
+                                  f"so a failure upstream of the pipe is not seen and does not stop "
+                                  f"the step.")
+                        repro = (f"Make the command before '| {tail[0]}' fail. That line still "
+                                 f"succeeds and the step carries on. Check $LASTEXITCODE after the "
+                                 f"command in front of the pipe, or do not pipe native output to a "
+                                 f"native tail, and it fails correctly.")
+                    else:
+                        detail = (f"step '{label}' in job '{name}' ends a pipeline with "
+                                  f"'{tail[0]}' and does not set pipefail. The pipeline's status is "
+                                  f"{tail[0]}'s, so a failure upstream of the pipe is not seen and "
+                                  f"does not stop the step.")
+                        repro = (f"Make the command before '| {tail[0]}' fail. That line still "
+                                 f"succeeds and the step carries on. Add 'set -o pipefail' and it fails correctly.")
                     found.append(Finding(
                         detector="D3",
                         job=name,
                         title="exit status masked by a pipe",
-                        detail=(f"step '{label}' in job '{name}' ends a pipeline with "
-                                f"'{tail[0]}' and does not set pipefail. The pipeline's status is "
-                                f"{tail[0]}'s, so a failure upstream of the pipe is not seen and "
-                                f"does not stop the step."),
-                        repro=(f"Make the command before '| {tail[0]}' fail. That line still "
-                               f"succeeds and the step carries on. Add 'set -o pipefail' and it fails correctly."),
+                        detail=detail,
+                        repro=repro,
                     ))
                     # One finding per step, still. The `break` was blamed for hiding a
                     # real inner pipeline behind a benign outer one, but that was the

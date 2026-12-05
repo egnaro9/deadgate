@@ -127,3 +127,36 @@ def test_blank_shell_is_treated_as_unset_and_does_not_crash():
     wf = ("on: push\njobs:\n  b:\n    runs-on: windows-latest\n    steps:\n"
           "      - shell: ' '\n        run: python -m pytest | tail -5\n")
     assert not _d3(wf)
+
+
+N1_RUN = """python t.py | head -n 5
+set +o pipefail
+make | tee l
+"""
+
+
+@pytest.mark.parametrize("step_shell", [False, 0, 0.0, [], {}])
+def test_n1_falsy_step_shell_falls_through_to_bash_defaults(step_shell):
+    """defaults.run.shell is bash (pipefail on). A falsy step shell is unset, as in 1.0.1,
+    so the first pipe is covered and the finding is the later `make | tee` after `set +o
+    pipefail`."""
+    doc = {
+        "on": "push",
+        "defaults": {"run": {"shell": "bash"}},
+        "jobs": {"b": {
+            "runs-on": "ubuntu-latest",
+            "steps": [{"shell": step_shell, "run": N1_RUN}],
+        }},
+    }
+    found = [f for f in scan_workflow(doc) if f.detector == "D3"]
+    assert len(found) == 1
+    assert "tee" in found[0].detail
+    assert "head" not in found[0].detail
+
+
+def test_pwsh_on_linux_fix_advice_is_powershell_not_pipefail():
+    found = _d3(_job("ubuntu-latest", "python -m pip install . | tee build.log", shell="pwsh"))
+    assert len(found) == 1
+    assert "set -o pipefail" not in found[0].detail
+    assert "set -o pipefail" not in found[0].repro
+    assert "$LASTEXITCODE" in found[0].detail or "$LASTEXITCODE" in found[0].repro
