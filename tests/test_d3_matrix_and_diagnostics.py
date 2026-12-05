@@ -156,13 +156,10 @@ def test_a_windows_matrix_on_a_different_key_does_not_cover_runs_on():
 DIAGNOSTIC_STEPS = [
     "lsof | wc -l",                                 # microsoft/vscode pr-linux-test.yml
     "df -h . | tail -1",                            # microsoft/vscode chat-perf.yml
-    "fc-cache -f -v 2>&1 | tail -5",                # microsoft/vscode pr-linux-test.yml
     "ps aux --sort=-%mem | head -20",               # huggingface/transformers vllm-ci-caller.yml
-    'echo "=== top ===" && ps aux | head -20',
     "env | sort",
     "printenv | grep -v TOKEN | sort",
     "free -m | head -2",
-    "lsof 2>/dev/null | wc -l",
 ]
 
 
@@ -181,6 +178,13 @@ def test_diagnostic_pipeline_printed_to_the_log_is_not_flagged(run):
 
 
 STILL_FLAGGED = [
+    # 1.0.2 review round 2: not one-line, or not a read-only head, or a redirect other than 2>&1 and >&2
+    "fc-cache -f -v 2>&1 | tail -5",                # rebuilds the font cache
+    "ulimit -n 65536 | cat",
+    "lsof 2>/dev/null | wc -l",
+    "lsof &>/dev/null | wc -l",
+    "df -h >&3 | tail -1",
+    "df -h 1>&2 | tail -1",
     # captured into a variable, an output, the env, or a file
     'OPEN=$(lsof | wc -l)',
     'echo "open=$(lsof | wc -l)" >> "$GITHUB_OUTPUT"',

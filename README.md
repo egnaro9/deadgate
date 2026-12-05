@@ -150,22 +150,24 @@ does **not** catch the following, and a clean run says nothing about them.
   a gate reacts to the condition it claims to catch. A check that runs but tests nothing,
   such as an empty test selection, is out of scope.
 
-- **Deliberate silences in D3 (1.0.2).** Each one is narrow on purpose and can hide a real
-  masked failure, so they are listed here rather than left implicit.
-  - A step on a Windows runner (or `shell: pwsh` or `powershell`) whose last native command
-    is `<cmd> | tee` or `| sort` is not reported, because PowerShell exits with the last
-    native command's code and those two are cmdlets there. A later native command, a native
-    tail such as `findstr`, `head` or `grep`, or an unrecognised later command keeps the
-    finding. A script that reads `$LASTEXITCODE` after the pipe is also not reported.
-  - A `runs-on: ${{ matrix.<key> }}` is read as Windows only when every value the matrix can
-    give that key is Windows. Anything built from an expression, any non-Windows value, or
-    a key written in two letter cases keeps the finding.
-  - A whole command of the form `<lsof|df|ps|fc-cache|free|nproc|uptime|vmstat|ulimit|bare
-    env or printenv> | <head|tail|wc|sort|cut|tr|column, with grep allowed before the last
-    stage>` printed to the log is not reported, so a failing `df` or `ps` there is not seen.
-    Any substitution, `tee`, `xargs`, `sed`, `awk`, backgrounding, chaining, quoting left
-    open, input redirect, or output redirect other than `2>&1`, `>&2` or the exact path
-    `/dev/null` keeps the finding. `ls` and `<tool> --version` heads are still reported.
+- **Deliberate silences in D3 (1.0.2).** There are two, and each applies only when the whole
+  `run:` script, after removing blank and comment lines, is exactly one physical line. A second
+  command, group, loop, function, `exec` or any other line around it keeps the finding. Each
+  can still hide a real failure, so they are listed here.
+  - **A plain pipe into `tee` or `sort` on an all-Windows runner**, for example
+    `cargo build | tee build.log`. PowerShell exits with the last native command's code and
+    `Tee-Object` and `Sort-Object` leave it alone. "All-Windows" is a literal Windows
+    `runs-on`, or `${{ matrix.<key> }}` where every value is Windows. The line may hold none of
+    `$ ( ) { } ; & ` # < >` (a `2>&1` is allowed) and no `||`. An explicit `shell: pwsh` on a
+    Linux or macOS runner is never skipped, since `tee` and `sort` are native there.
+  - **A read-only inspection pipeline**: `lsof`, `df`, `ps`, `free`, `nproc`, `uptime`,
+    `vmstat`, bare `env` or `printenv`, piped through `head`, `tail`, `wc`, `sort`, `cut`, `tr`
+    or `column` (`grep` before the last stage). The only redirects accepted are `2>&1` and
+    `>&2`. A failing `df` or `ps` there is not seen. `ls`, `<tool> --version`, `fc-cache` and
+    `ulimit` heads are still reported.
+
+  On the pinned 30-repository corpus these two skips remove one finding of 102, because real
+  diagnostic lines sit inside longer scripts. 1.0.2 does not move the corpus false rate.
 
 ## Why "cannot fail"
 
@@ -251,7 +253,7 @@ same shapes explain the whole detector:
 | a test, audit or publish piped to `tee` or a file | 59 | **22%** |
 | a captured value | 5 | 0% |
 | other | 30 | 77% |
-| a diagnostic head (`ls`, `df`, `--version`) | 23 | **96%** (1.0.2 silences only `df` and the other system-inspection heads, not `ls` or `--version`, see below) |
+| a diagnostic head (`ls`, `df`, `--version`) | 23 | **96%** (1.0.2 skips only a one-line `df` or other system-inspection pipeline, not `ls` or `--version`, see below) |
 | `grep -q` assertion | 6 | **100%**, now suppressed |
 
 The MEDIUM and LOW samples were drawn **uncapped**, which reverses the design of every
@@ -817,7 +819,7 @@ That gap is the lesson worth keeping. The tool was least accurate on the reposit
 BEST CI, which is the worst place for a linter to cry wolf, and no corpus average would have
 surfaced it. The suite passed unchanged through every one of the four, 149 of it through the
 first two fixes and 161 through the second two, so not one of them was covered by anything.
-There are 495 tests now, and CI fails if that number and the suite ever drift apart again.
+There are 656 tests now, and CI fails if that number and the suite ever drift apart again.
 The check used to be `scripts/check_readme_test_count.py` here; four other repositories
 held byte-identical copies of it, so it is now
 [readme-test-count](https://github.com/egnaro9/readme-test-count), installed at a pinned

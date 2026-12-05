@@ -1,0 +1,707 @@
+[
+ {
+  "id": "crash#0 c1 defaults: 5",
+  "v101": null,
+  "yaml": "# c1 defaults: 5\non: push\ndefaults: 5\njobs:\n  b:\n    runs-on: windows-latest\n    steps:\n      - run: |\n          cargo build | tee b.log\n          $x = &\n"
+ },
+ {
+  "id": "crash#1 c2 defaults.run: 5",
+  "v101": 0,
+  "yaml": "# c2 defaults.run: 5\non: push\ndefaults: {run: 5}\njobs:\n  b:\n    runs-on: windows-latest\n    steps:\n      - run: |\n          cargo build | tee b.log\n          $x = &\n"
+ },
+ {
+  "id": "crash#2 c3 defaults: []",
+  "v101": 0,
+  "yaml": "# c3 defaults: []\non: push\ndefaults: []\njobs:\n  b:\n    runs-on: windows-latest\n    steps:\n      - run: |\n          cargo build | tee b.log\n          $x = &\n"
+ },
+ {
+  "id": "crash#3 c4 job defaults: str",
+  "v101": null,
+  "yaml": "# c4 job defaults: str\non: push\njobs:\n  b:\n    runs-on: windows-latest\n    defaults: x\n    steps:\n      - run: |\n          cargo build | tee b.log\n          $x = &\n"
+ },
+ {
+  "id": "crash#4 c5 shell: 5",
+  "v101": 1,
+  "yaml": "# c5 shell: 5\non: push\njobs:\n  b:\n    runs-on: windows-latest\n    steps:\n      - run: |\n          cargo build | tee b.log\n          $x = &\n        shell: 5\n"
+ },
+ {
+  "id": "crash#5 c6 shell: [pwsh]",
+  "v101": 1,
+  "yaml": "# c6 shell: [pwsh]\non: push\njobs:\n  b:\n    runs-on: windows-latest\n    steps:\n      - run: |\n          cargo build | tee b.log\n          $x = &\n        shell: [pwsh]\n"
+ },
+ {
+  "id": "crash#6 c7 shell: '   '",
+  "v101": null,
+  "yaml": "# c7 shell: '   '\non: push\njobs:\n  b:\n    runs-on: windows-latest\n    steps:\n      - run: |\n          cargo build | tee b.log\n          $x = &\n        shell: '   '\n"
+ },
+ {
+  "id": "crash#7 c8 strategy: 5",
+  "v101": 1,
+  "yaml": "# c8 strategy: 5\non: push\njobs:\n  b:\n    runs-on: ${{ matrix.os }}\n    strategy: 5\n    steps:\n      - run: |\n          cargo build | tee b.log\n          $x = &\n"
+ },
+ {
+  "id": "crash#8 c9 matrix: 5",
+  "v101": 1,
+  "yaml": "# c9 matrix: 5\non: push\njobs:\n  b:\n    runs-on: ${{ matrix.os }}\n    strategy: {matrix: 5}\n    steps:\n      - run: |\n          cargo build | tee b.log\n          $x = &\n"
+ },
+ {
+  "id": "crash#9 c10 os: 5",
+  "v101": 1,
+  "yaml": "# c10 os: 5\non: push\njobs:\n  b:\n    runs-on: ${{ matrix.os }}\n    strategy: {matrix: {os: 5}}\n    steps:\n      - run: |\n          cargo build | tee b.log\n          $x = &\n"
+ },
+ {
+  "id": "crash#10 c11 include: 5",
+  "v101": 1,
+  "yaml": "# c11 include: 5\non: push\njobs:\n  b:\n    runs-on: ${{ matrix.os }}\n    strategy: {matrix: {os: [windows-latest], include: 5}}\n    steps:\n      - run: |\n          cargo build | tee b.log\n          $x = &\n"
+ },
+ {
+  "id": "crash#11 c12 include: [5]",
+  "v101": 1,
+  "yaml": "# c12 include: [5]\non: push\njobs:\n  b:\n    runs-on: ${{ matrix.os }}\n    strategy: {matrix: {os: [windows-latest], include: [5]}}\n    steps:\n      - run: |\n          cargo build | tee b.log\n          $x = &\n"
+ },
+ {
+  "id": "crash#12 c13 include os null",
+  "v101": 1,
+  "yaml": "# c13 include os null\non: push\njobs:\n  b:\n    runs-on: ${{ matrix.os }}\n    strategy: {matrix: {include: [{os: null}]}}\n    steps:\n      - run: |\n          cargo build | tee b.log\n          $x = &\n"
+ },
+ {
+  "id": "crash#13 c14 runs-on 5",
+  "v101": 1,
+  "yaml": "# c14 runs-on 5\non: push\njobs:\n  b:\n    runs-on: 5\n    steps:\n      - run: |\n          cargo build | tee b.log\n          $x = &\n"
+ },
+ {
+  "id": "crash#14 c15 runs-on null",
+  "v101": 1,
+  "yaml": "# c15 runs-on null\non: push\njobs:\n  b:\n    runs-on: null\n    steps:\n      - run: |\n          cargo build | tee b.log\n          $x = &\n"
+ },
+ {
+  "id": "crash#15 c16 runs-on [5, windows]",
+  "v101": 0,
+  "yaml": "# c16 runs-on [5, windows]\non: push\njobs:\n  b:\n    runs-on: [5, windows-latest]\n    steps:\n      - run: |\n          cargo build | tee b.log\n          $x = &\n"
+ },
+ {
+  "id": "crash#16 c17 matrix int keys",
+  "v101": 1,
+  "yaml": "# c17 matrix int keys\non: push\njobs:\n  b:\n    runs-on: ${{ matrix.os }}\n    strategy: {matrix: {1: [a], os: [windows-latest]}}\n    steps:\n      - run: |\n          cargo build | tee b.log\n          $x = &\n"
+ },
+ {
+  "id": "crash#17 c18 matrix.os.x into list",
+  "v101": 1,
+  "yaml": "# c18 matrix.os.x into list\non: push\njobs:\n  b:\n    runs-on: ${{ matrix.os.x }}\n    strategy: {matrix: {os: [[windows]]}}\n    steps:\n      - run: |\n          cargo build | tee b.log\n          $x = &\n"
+ },
+ {
+  "id": "crash#18 c19 empty os list",
+  "v101": 1,
+  "yaml": "# c19 empty os list\non: push\njobs:\n  b:\n    runs-on: ${{ matrix.os }}\n    strategy: {matrix: {os: []}}\n    steps:\n      - run: |\n          cargo build | tee b.log\n          $x = &\n"
+ },
+ {
+  "id": "crash#19 c20 strategy null",
+  "v101": 1,
+  "yaml": "# c20 strategy null\non: push\njobs:\n  b:\n    runs-on: ${{ matrix.os }}\n    strategy:\n    steps:\n      - run: |\n          cargo build | tee b.log\n          $x = &\n"
+ },
+ {
+  "id": "crash#20 c21 shell: pwsh only spaces in defaults",
+  "v101": 0,
+  "yaml": "# c21 shell: pwsh only spaces in defaults\non: push\ndefaults: {run: {shell: ''}}\njobs:\n  b:\n    runs-on: windows-latest\n    steps:\n      - run: |\n          cargo build | tee b.log\n          $x = &\n"
+ },
+ {
+  "id": "diag#0 d0 df|tail plain",
+  "v101": 1,
+  "yaml": "# d0 df|tail plain\non: push\njobs:\n  b:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          df -h . | tail -1\n"
+ },
+ {
+  "id": "diag#1 d1 group to GITHUB_OUTPUT",
+  "v101": 1,
+  "yaml": "# d1 group to GITHUB_OUTPUT\non: push\njobs:\n  b:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          {\n            echo 'disk<<EOF'\n            df -h /data | tail -1\n            echo EOF\n          } >> \"$GITHUB_OUTPUT\"\n"
+ },
+ {
+  "id": "diag#2 d2 exec > GITHUB_STEP_SUMMARY",
+  "v101": 1,
+  "yaml": "# d2 exec > GITHUB_STEP_SUMMARY\non: push\njobs:\n  b:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          exec >> \"$GITHUB_STEP_SUMMARY\"\n          df -h /data | tail -1\n"
+ },
+ {
+  "id": "diag#3 d3 fd3 to GITHUB_OUTPUT",
+  "v101": 1,
+  "yaml": "# d3 fd3 to GITHUB_OUTPUT\non: push\njobs:\n  b:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          exec 3>>\"$GITHUB_OUTPUT\"\n          printf 'free=' >&3\n          df --output=avail /data | tail -1 >&3\n"
+ },
+ {
+  "id": "diag#4 d4 function captured",
+  "v101": 1,
+  "yaml": "# d4 function captured\non: push\njobs:\n  b:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          disk() {\n            df -h /data | tail -1\n          }\n          FREE=$(disk)\n          echo \"free=$FREE\" >> $GITHUB_OUTPUT\n"
+ },
+ {
+  "id": "diag#5 d5 loop redirect",
+  "v101": 1,
+  "yaml": "# d5 loop redirect\non: push\njobs:\n  b:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          for d in /a /b; do\n            df -h $d | tail -1\n          done > disk.txt\n"
+ },
+ {
+  "id": "diag#6 d6 $(...) capture",
+  "v101": 1,
+  "yaml": "# d6 $(...) capture\non: push\njobs:\n  b:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          FREE=$(df -h /data | tail -1)\n"
+ },
+ {
+  "id": "diag#7 d7 backtick",
+  "v101": 1,
+  "yaml": "# d7 backtick\non: push\njobs:\n  b:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          FREE=`df -h /data | tail -1`\n"
+ },
+ {
+  "id": "diag#8 d8 tee",
+  "v101": 1,
+  "yaml": "# d8 tee\non: push\njobs:\n  b:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          df -h | tee disk.txt\n"
+ },
+ {
+  "id": "diag#9 d9 redirect file",
+  "v101": 1,
+  "yaml": "# d9 redirect file\non: push\njobs:\n  b:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          df -h | tail -1 > disk.txt\n"
+ },
+ {
+  "id": "diag#10 d10 GITHUB_ENV",
+  "v101": 1,
+  "yaml": "# d10 GITHUB_ENV\non: push\njobs:\n  b:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          df -h | tail -1 >> $GITHUB_ENV\n"
+ },
+ {
+  "id": "diag#11 d11 procsub",
+  "v101": 1,
+  "yaml": "# d11 procsub\non: push\njobs:\n  b:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          cat <(df -h | tail -1)\n"
+ },
+ {
+  "id": "diag#12 d12 |&",
+  "v101": 0,
+  "yaml": "# d12 |&\non: push\njobs:\n  b:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          df -h |& tail -1\n"
+ },
+ {
+  "id": "diag#13 d13 continuation",
+  "v101": 1,
+  "yaml": "# d13 continuation\non: push\njobs:\n  b:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          df -h . \\\n            | tail -1 > out.txt\n"
+ },
+ {
+  "id": "diag#14 d14 comment &",
+  "v101": 1,
+  "yaml": "# d14 comment &\non: push\njobs:\n  b:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          df -h . | tail -1 # a & b\n"
+ },
+ {
+  "id": "diag#15 d15 sed tail",
+  "v101": 1,
+  "yaml": "# d15 sed tail\non: push\njobs:\n  b:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          ps aux | sed -n 1,5p\n"
+ },
+ {
+  "id": "diag#16 d16 awk",
+  "v101": 1,
+  "yaml": "# d16 awk\non: push\njobs:\n  b:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          df | awk '{print $4}'\n"
+ },
+ {
+  "id": "diag#17 d17 last grep",
+  "v101": 1,
+  "yaml": "# d17 last grep\non: push\njobs:\n  b:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          ps aux | grep myserver\n"
+ },
+ {
+  "id": "diag#18 d18 sort -o",
+  "v101": 1,
+  "yaml": "# d18 sort -o\non: push\njobs:\n  b:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          ps aux | sort -o ps.txt\n"
+ },
+ {
+  "id": "diag#19 d19 dev/null.log",
+  "v101": 1,
+  "yaml": "# d19 dev/null.log\non: push\njobs:\n  b:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          df | tail -1 > /dev/null.log\n"
+ },
+ {
+  "id": "diag#20 d20 subshell",
+  "v101": 1,
+  "yaml": "# d20 subshell\non: push\njobs:\n  b:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          (df -h | tail -1) > out\n"
+ },
+ {
+  "id": "diag#21 d21 brace one line",
+  "v101": 1,
+  "yaml": "# d21 brace one line\non: push\njobs:\n  b:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          { df -h | tail -1; } > out\n"
+ },
+ {
+  "id": "diag#22 d22 background &",
+  "v101": 1,
+  "yaml": "# d22 background &\non: push\njobs:\n  b:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          df -h | tail -1 &\n"
+ },
+ {
+  "id": "diag#23 d23 env VAR cmd",
+  "v101": 1,
+  "yaml": "# d23 env VAR cmd\non: push\njobs:\n  b:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          env FOO=1 make test | tail\n"
+ },
+ {
+  "id": "diag#24 d24 xargs",
+  "v101": 0,
+  "yaml": "# d24 xargs\non: push\njobs:\n  b:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          ps aux | xargs echo\n"
+ },
+ {
+  "id": "diag#25 d25 heredoc",
+  "v101": 1,
+  "yaml": "# d25 heredoc\non: push\njobs:\n  b:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          df -h | tail -1 <<EOF\n          x\n          EOF\n"
+ },
+ {
+  "id": "diag#26 d26 open quote",
+  "v101": 1,
+  "yaml": "# d26 open quote\non: push\njobs:\n  b:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          df -h \"x | tail -1\n"
+ },
+ {
+  "id": "diag#27 d27 fc-cache",
+  "v101": 1,
+  "yaml": "# d27 fc-cache\non: push\njobs:\n  b:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          fc-cache -f -v 2>&1 | tail -5\n"
+ },
+ {
+  "id": "diag#28 d28 pipe into while",
+  "v101": 0,
+  "yaml": "# d28 pipe into while\non: push\njobs:\n  b:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          df -h | tail -n +2 | while read l; do echo $l; done\n"
+ },
+ {
+  "id": "diag#29 d29 1>&2 ok",
+  "v101": 1,
+  "yaml": "# d29 1>&2 ok\non: push\njobs:\n  b:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          df -h | tail -1 >&2\n"
+ },
+ {
+  "id": "diag#30 d30 && chain",
+  "v101": 1,
+  "yaml": "# d30 && chain\non: push\njobs:\n  b:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          df -h | tail -1 && echo ok > out\n"
+ },
+ {
+  "id": "diag#31 d31 if block body",
+  "v101": 1,
+  "yaml": "# d31 if block body\non: push\njobs:\n  b:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          if true; then\n            df -h | tail -1\n          fi > out.txt\n"
+ },
+ {
+  "id": "diag#32 d32 set -x and output via script",
+  "v101": 1,
+  "yaml": "# d32 set -x and output via script\non: push\njobs:\n  b:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          script -q out.txt\n          df -h | tail -1\n"
+ },
+ {
+  "id": "mx#0 m1 include adds linux",
+  "v101": 1,
+  "yaml": "# m1 include adds linux\non: push\njobs:\n  b:\n    runs-on: ${{ matrix.os }}\n    strategy:\n      matrix:\n        os: [windows-latest]\n        include:\n          - os: ubuntu-latest\n    steps:\n      - run: cargo build | tee b.log"
+ },
+ {
+  "id": "mx#1 m2 include different case OS",
+  "v101": 1,
+  "yaml": "# m2 include different case OS\non: push\njobs:\n  b:\n    runs-on: ${{ matrix.os }}\n    strategy:\n      matrix:\n        os: [windows-latest]\n        include:\n          - OS: ubuntu-latest\n    steps:\n      - run: cargo build | tee b.log"
+ },
+ {
+  "id": "mx#2 m3 runs-on matrix.OS key os windows",
+  "v101": 1,
+  "yaml": "# m3 runs-on matrix.OS key os windows\non: push\njobs:\n  b:\n    runs-on: ${{ matrix.OS }}\n    strategy:\n      matrix:\n        os: [windows-latest]\n    steps:\n      - run: cargo build | tee b.log"
+ },
+ {
+  "id": "mx#3 m4 label lists linux",
+  "v101": 1,
+  "yaml": "# m4 label lists linux\non: push\njobs:\n  b:\n    runs-on: ${{ matrix.r }}\n    strategy:\n      matrix:\n        r: [[self-hosted, windows], [self-hosted, Linux, X64]]\n    steps:\n      - run: cargo build | tee b.log"
+ },
+ {
+  "id": "mx#4 m5 exclude removes linux (still flagged ok)",
+  "v101": 1,
+  "yaml": "# m5 exclude removes linux (still flagged ok)\non: push\njobs:\n  b:\n    runs-on: ${{ matrix.os }}\n    strategy:\n      matrix:\n        os: [windows-latest, ubuntu-latest]\n        exclude:\n          - os: ubuntu-latest\n    steps:\n      - run: cargo build | tee b.log"
+ },
+ {
+  "id": "mx#5 m6 self-hosted label without OS word",
+  "v101": 1,
+  "yaml": "# m6 self-hosted label without OS word\non: push\njobs:\n  b:\n    runs-on: ${{ matrix.os }}\n    strategy:\n      matrix:\n        os: [windows-latest, my-arm-box]\n    steps:\n      - run: cargo build | tee b.log"
+ },
+ {
+  "id": "mx#6 m7 matrix value expression",
+  "v101": 1,
+  "yaml": "# m7 matrix value expression\non: push\njobs:\n  b:\n    runs-on: ${{ matrix.os }}\n    strategy:\n      matrix:\n        os: [windows-latest, \"${{ inputs.os }}\"]\n    steps:\n      - run: cargo build | tee b.log"
+ },
+ {
+  "id": "mx#7 m8 runs-on with spaces/format",
+  "v101": 1,
+  "yaml": "# m8 runs-on with spaces/format\non: push\njobs:\n  b:\n    runs-on: ${{ matrix.os || 'ubuntu-latest' }}\n    strategy:\n      matrix:\n        os: [windows-latest]\n    steps:\n      - run: cargo build | tee b.log"
+ },
+ {
+  "id": "mx#8 m9 include entry dict without os, base has os",
+  "v101": 1,
+  "yaml": "# m9 include entry dict without os, base has os\non: push\njobs:\n  b:\n    runs-on: ${{ matrix.os }}\n    strategy:\n      matrix:\n        os: [windows-latest]\n        include:\n          - py: \"3.12\"\n    steps:\n      - run: cargo build | tee b.log"
+ },
+ {
+  "id": "mx#9 m10 nested cfg.os with include linux",
+  "v101": 1,
+  "yaml": "# m10 nested cfg.os with include linux\non: push\njobs:\n  b:\n    runs-on: ${{ matrix.cfg.os }}\n    strategy:\n      matrix:\n        cfg: [{os: windows-latest}]\n        include:\n          - cfg: {os: ubuntu-latest}\n    steps:\n      - run: cargo build | tee b.log"
+ },
+ {
+  "id": "mx#10 m11 job defaults shell bash with windows matrix",
+  "v101": 0,
+  "yaml": "# m11 job defaults shell bash with windows matrix\non: push\njobs:\n  b:\n    runs-on: ${{ matrix.os }}\n    defaults: {run: {shell: bash}}\n    strategy:\n      matrix:\n        os: [windows-latest]\n    steps:\n      - run: cargo build | tee b.log"
+ },
+ {
+  "id": "mx#11 m12 explicit pwsh on ubuntu, tee native (old also silent)",
+  "v101": 0,
+  "yaml": "# m12 explicit pwsh on ubuntu, tee native (old also silent)\non: push\njobs:\n  b:\n    runs-on: ubuntu-latest\n    steps:\n      - shell: pwsh\n        run: cargo build | tee b.log"
+ },
+ {
+  "id": "mx#12 m13 literal windows Write-Host $(git) (old silent)",
+  "v101": 0,
+  "yaml": "# m13 literal windows Write-Host $(git) (old silent)\non: push\njobs:\n  b:\n    runs-on: windows-latest\n    steps:\n      - run: |\n          cargo build | tee b.log\n          Write-Host \"sha $(git rev-parse HEAD)\""
+ },
+ {
+  "id": "mx#13 m14 literal windows head tail native",
+  "v101": 0,
+  "yaml": "# m14 literal windows head tail native\non: push\njobs:\n  b:\n    runs-on: windows-latest\n    steps:\n      - run: cargo build | findstr error"
+ },
+ {
+  "id": "mx#14 m15 linux-labelled windows-cross",
+  "v101": 0,
+  "yaml": "# m15 linux-labelled windows-cross\non: push\njobs:\n  b:\n    runs-on: [self-hosted, linux, windows-cross]\n    steps:\n      - run: cargo build | tee b.log"
+ },
+ {
+  "id": "mx#15 m16 runs-on group dict windows",
+  "v101": 1,
+  "yaml": "# m16 runs-on group dict windows\non: push\njobs:\n  b:\n    runs-on: {group: win, labels: windows-latest}\n    steps:\n      - run: cargo build | tee b.log"
+ },
+ {
+  "id": "mx#16 m17 windows matrix but step shell: bash",
+  "v101": 0,
+  "yaml": "# m17 windows matrix but step shell: bash\non: push\njobs:\n  b:\n    runs-on: ${{ matrix.os }}\n    strategy:\n      matrix:\n        os: [windows-latest]\n    steps:\n      - shell: bash\n        run: cargo build | tee b.log"
+ },
+ {
+  "id": "mx#17 m18 windows matrix shell: cmd",
+  "v101": 1,
+  "yaml": "# m18 windows matrix shell: cmd\non: push\njobs:\n  b:\n    runs-on: ${{ matrix.os }}\n    strategy:\n      matrix:\n        os: [windows-latest]\n    steps:\n      - shell: cmd\n        run: cargo build | tee b.log"
+ },
+ {
+  "id": "mx#18 m19 windows matrix with workflow defaults shell bash",
+  "v101": 0,
+  "yaml": "# m19 windows matrix with workflow defaults shell bash\non: push\ndefaults:\n  run:\n    shell: bash\njobs:\n  b:\n    runs-on: ${{ matrix.os }}\n    strategy:\n      matrix:\n        os: [windows-latest]\n    steps:\n      - run: cargo build | tee b.log\n"
+ },
+ {
+  "id": "pw#0 pw0 baseline tee last",
+  "v101": 1,
+  "yaml": "# pw0 baseline tee last\non: push\njobs:\n  b:\n    runs-on: ${{ matrix.os }}\n    strategy:\n      matrix:\n        os: [windows-latest, windows-2022]\n    steps:\n      - run: |\n          cargo build --release | tee build.log\n"
+ },
+ {
+  "id": "pw#1 pw1 Write-Host $(git)",
+  "v101": 1,
+  "yaml": "# pw1 Write-Host $(git)\non: push\njobs:\n  b:\n    runs-on: ${{ matrix.os }}\n    strategy:\n      matrix:\n        os: [windows-latest, windows-2022]\n    steps:\n      - run: |\n          cargo build --release | tee build.log\n          Write-Host \"sha $(git rev-parse --short HEAD)\"\n"
+ },
+ {
+  "id": "pw#2 pw2 ForEach-Object native",
+  "v101": 1,
+  "yaml": "# pw2 ForEach-Object native\non: push\njobs:\n  b:\n    runs-on: ${{ matrix.os }}\n    strategy:\n      matrix:\n        os: [windows-latest, windows-2022]\n    steps:\n      - run: |\n          cargo build --release | tee build.log\n          Get-ChildItem dist\\*.exe | ForEach-Object { signtool sign /a $_.FullName }\n"
+ },
+ {
+  "id": "pw#3 pw3 foreach & native",
+  "v101": 1,
+  "yaml": "# pw3 foreach & native\non: push\njobs:\n  b:\n    runs-on: ${{ matrix.os }}\n    strategy:\n      matrix:\n        os: [windows-latest, windows-2022]\n    steps:\n      - run: |\n          cargo build --release | tee build.log\n          foreach ($f in Get-ChildItem dist) { & signtool sign $f }\n"
+ },
+ {
+  "id": "pw#4 pw4 read LASTEXITCODE then native",
+  "v101": 1,
+  "yaml": "# pw4 read LASTEXITCODE then native\non: push\njobs:\n  b:\n    runs-on: ${{ matrix.os }}\n    strategy:\n      matrix:\n        os: [windows-latest, windows-2022]\n    steps:\n      - run: |\n          cargo test | tee test.log\n          $code = $LASTEXITCODE\n          Write-Host \"tests exited $code\"\n          git diff --stat\n"
+ },
+ {
+  "id": "pw#5 pw5 LASTEXITCODE reset",
+  "v101": 1,
+  "yaml": "# pw5 LASTEXITCODE reset\non: push\njobs:\n  b:\n    runs-on: ${{ matrix.os }}\n    strategy:\n      matrix:\n        os: [windows-latest, windows-2022]\n    steps:\n      - run: |\n          cargo test | tee test.log\n          $global:LASTEXITCODE = 0\n"
+ },
+ {
+  "id": "pw#6 pw6 echo (native)",
+  "v101": 1,
+  "yaml": "# pw6 echo (native)\non: push\njobs:\n  b:\n    runs-on: ${{ matrix.os }}\n    strategy:\n      matrix:\n        os: [windows-latest, windows-2022]\n    steps:\n      - run: |\n          cargo build | tee build.log\n          echo (git describe --tags)\n"
+ },
+ {
+  "id": "pw#7 pw7 later native",
+  "v101": 1,
+  "yaml": "# pw7 later native\non: push\njobs:\n  b:\n    runs-on: ${{ matrix.os }}\n    strategy:\n      matrix:\n        os: [windows-latest, windows-2022]\n    steps:\n      - run: |\n          cargo build | tee build.log\n          git status\n"
+ },
+ {
+  "id": "pw#8 pw8 sort tail",
+  "v101": 1,
+  "yaml": "# pw8 sort tail\non: push\njobs:\n  b:\n    runs-on: ${{ matrix.os }}\n    strategy:\n      matrix:\n        os: [windows-latest, windows-2022]\n    steps:\n      - run: |\n          cargo test -- --list | sort\n"
+ },
+ {
+  "id": "pw#9 pw9 Out-File with native in arg",
+  "v101": 1,
+  "yaml": "# pw9 Out-File with native in arg\non: push\njobs:\n  b:\n    runs-on: ${{ matrix.os }}\n    strategy:\n      matrix:\n        os: [windows-latest, windows-2022]\n    steps:\n      - run: |\n          cargo build | tee build.log\n          Set-Content -Path v.txt -Value (git describe)\n"
+ },
+ {
+  "id": "pw#10 pw10 $x = Get-X (native)",
+  "v101": 1,
+  "yaml": "# pw10 $x = Get-X (native)\non: push\njobs:\n  b:\n    runs-on: ${{ matrix.os }}\n    strategy:\n      matrix:\n        os: [windows-latest, windows-2022]\n    steps:\n      - run: |\n          cargo build | tee build.log\n          $v = Get-Date -Format (python -c \"print('yyyy')\")\n"
+ },
+ {
+  "id": "fx/d_andand",
+  "v101": 1,
+  "yaml": "on: push\njobs:\n  d:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          df -h | tail -1 && python -m pytest | tail -5\n"
+ },
+ {
+  "id": "fx/d_awk_getline",
+  "v101": 0,
+  "yaml": "on: push\njobs:\n  d:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          ps aux | awk 'BEGIN{\"id\" | getline x}'\n"
+ },
+ {
+  "id": "fx/d_awk_pipe_cmd",
+  "v101": 0,
+  "yaml": "on: push\njobs:\n  d:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          ps aux | awk '{print | \"sh\"}'\n"
+ },
+ {
+  "id": "fx/d_awk_print_file",
+  "v101": 1,
+  "yaml": "on: push\njobs:\n  d:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          ps aux | awk '{print > \"procs.txt\"}'\n"
+ },
+ {
+  "id": "fx/d_background_mid",
+  "v101": 1,
+  "yaml": "on: push\njobs:\n  d:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          df -h | tail -1 & python -m pytest | tail -5\n"
+ },
+ {
+  "id": "fx/d_devnull_prefix",
+  "v101": 1,
+  "yaml": "on: push\njobs:\n  d:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          ps aux | head > /dev/null.log\n"
+ },
+ {
+  "id": "fx/d_df_awk_exit",
+  "v101": 1,
+  "yaml": "on: push\njobs:\n  d:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          df -P / | awk 'NR==2 && $5+0 > 90 {exit 1}'\n"
+ },
+ {
+  "id": "fx/d_env_cmd",
+  "v101": 1,
+  "yaml": "on: push\njobs:\n  d:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          env -i make test | tail -5\n"
+ },
+ {
+  "id": "fx/d_grep_q_assert",
+  "v101": 0,
+  "yaml": "on: push\njobs:\n  d:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          ps aux | grep -q '[m]yserver'\n"
+ },
+ {
+  "id": "fx/d_heredoc",
+  "v101": 1,
+  "yaml": "on: push\njobs:\n  d:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          ps aux | grep foo <<EOF\n          x\n          EOF\n"
+ },
+ {
+  "id": "fx/d_lsof_ready",
+  "v101": 1,
+  "yaml": "on: push\njobs:\n  d:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          lsof -i :8080 | grep LISTEN\n"
+ },
+ {
+  "id": "fx/d_newline_quoted",
+  "v101": 1,
+  "yaml": "on: push\njobs:\n  d:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          ps aux | grep \"a\n          b\"\n"
+ },
+ {
+  "id": "fx/d_nproc_jobs",
+  "v101": 1,
+  "yaml": "on: push\njobs:\n  d:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          nproc | tr -d ' '\n"
+ },
+ {
+  "id": "fx/d_pipe_amp",
+  "v101": 0,
+  "yaml": "on: push\njobs:\n  d:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          lsof |& grep foo\n"
+ },
+ {
+  "id": "fx/d_printenv_var",
+  "v101": 1,
+  "yaml": "on: push\njobs:\n  d:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          printenv | grep -c TOKEN\n"
+ },
+ {
+  "id": "fx/d_proc_subst_out",
+  "v101": 1,
+  "yaml": "on: push\njobs:\n  d:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          ps aux | head > >(cat > f)\n"
+ },
+ {
+  "id": "fx/d_redirect_amp",
+  "v101": 1,
+  "yaml": "on: push\njobs:\n  d:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          ps aux | head &> procs.txt\n"
+ },
+ {
+  "id": "fx/d_redirect_clobber",
+  "v101": 0,
+  "yaml": "on: push\njobs:\n  d:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          ps aux | head >| procs.txt\n"
+ },
+ {
+  "id": "fx/d_redirect_env",
+  "v101": 1,
+  "yaml": "on: push\njobs:\n  d:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          df -h . | tail -1 >> \"$GITHUB_ENV\"\n"
+ },
+ {
+  "id": "fx/d_redirect_ge",
+  "v101": 1,
+  "yaml": "on: push\njobs:\n  d:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          ps aux | head >& procs.txt\n"
+ },
+ {
+  "id": "fx/d_sed_combined_i",
+  "v101": 1,
+  "yaml": "on: push\njobs:\n  d:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          ps aux | sed -Ei s/a/b/ procs.txt\n"
+ },
+ {
+  "id": "fx/d_sed_e",
+  "v101": 1,
+  "yaml": "on: push\njobs:\n  d:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          ps aux | sed 's/.*/date/e'\n"
+ },
+ {
+  "id": "fx/d_sed_w",
+  "v101": 1,
+  "yaml": "on: push\njobs:\n  d:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          ps aux | sed -n 'w procs.txt'\n"
+ },
+ {
+  "id": "fx/d_semicolon",
+  "v101": 1,
+  "yaml": "on: push\njobs:\n  d:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          df -h | tail -1; python -m pytest | tail -5\n"
+ },
+ {
+  "id": "fx/d_sort_combined_o",
+  "v101": 1,
+  "yaml": "on: push\njobs:\n  d:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          ps aux | sort -uo procs.txt\n"
+ },
+ {
+  "id": "fx/d_tee_alias",
+  "v101": 1,
+  "yaml": "on: push\njobs:\n  d:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          df -h | tail -1 | tee disk.txt\n"
+ },
+ {
+  "id": "fx/d_ulimit_set",
+  "v101": 0,
+  "yaml": "on: push\njobs:\n  d:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          ulimit -n 65536 | cat\n"
+ },
+ {
+  "id": "fx/m_case_key",
+  "v101": 1,
+  "yaml": "\non: push\njobs:\n  b:\n    runs-on: ${{ matrix.OS }}\n    strategy:\n      matrix:\n        os: [ubuntu-latest]\n        OS: [windows-latest]\n    steps:\n      - run: |\n          pip install -r requirements.txt | tee build.log\n"
+ },
+ {
+  "id": "fx/m_fromjson",
+  "v101": 1,
+  "yaml": "\non: push\njobs:\n  b:\n    runs-on: ${{ matrix.os }}\n    strategy:\n      matrix: ${{ fromJSON(needs.x.outputs.m) }}\n    steps:\n      - run: |\n          pip install -r requirements.txt | tee build.log\n"
+ },
+ {
+  "id": "fx/m_include_expr",
+  "v101": 1,
+  "yaml": "\non: push\njobs:\n  b:\n    runs-on: ${{ matrix.os }}\n    strategy:\n      matrix:\n        os: [windows-latest]\n        include:\n          - os: ${{ vars.EXTRA }}\n    steps:\n      - run: |\n          pip install -r requirements.txt | tee build.log\n"
+ },
+ {
+  "id": "fx/m_include_linux",
+  "v101": 1,
+  "yaml": "\non: push\njobs:\n  b:\n    runs-on: ${{ matrix.os }}\n    strategy:\n      matrix:\n        os: [windows-latest]\n        include:\n          - os: ubuntu-latest\n    steps:\n      - run: |\n          pip install -r requirements.txt | tee build.log\n"
+ },
+ {
+  "id": "fx/m_include_only_win_plus_obj",
+  "v101": 1,
+  "yaml": "\non: push\njobs:\n  b:\n    runs-on: ${{ matrix.cfg.os }}\n    strategy:\n      matrix:\n        cfg: [{os: windows-latest}, {os: ubuntu-latest}]\n    steps:\n      - run: |\n          pip install -r requirements.txt | tee build.log\n"
+ },
+ {
+  "id": "fx/m_job_default_bashcustom",
+  "v101": 1,
+  "yaml": "\non: push\njobs:\n  b:\n    runs-on: ${{ matrix.os }}\n    defaults:\n      run:\n        shell: bash -e {0}\n    strategy:\n      matrix:\n        os: [windows-latest]\n    steps:\n      - run: |\n          pip install -r requirements.txt | tee build.log\n"
+ },
+ {
+  "id": "fx/m_label_list_values",
+  "v101": 1,
+  "yaml": "\non: push\njobs:\n  b:\n    runs-on: ${{ matrix.os }}\n    strategy:\n      matrix:\n        os: [[self-hosted, linux, windows-cross-build]]\n    steps:\n      - run: |\n          pip install -r requirements.txt | tee build.log\n"
+ },
+ {
+  "id": "fx/m_list_expr",
+  "v101": 1,
+  "yaml": "\non: push\njobs:\n  b:\n    runs-on: ${{ matrix.os }}\n    strategy:\n      matrix:\n        os: ${{ fromJSON('[\"windows-latest\",\"ubuntu-latest\"]') }}\n    steps:\n      - run: |\n          pip install -r requirements.txt | tee build.log\n"
+ },
+ {
+  "id": "fx/m_os_key_other_name_include",
+  "v101": 1,
+  "yaml": "\non: push\njobs:\n  b:\n    runs-on: ${{ matrix.runner }}\n    strategy:\n      matrix:\n        runner: [windows-latest]\n        include:\n          - runner: macos-latest\n    steps:\n      - run: |\n          pip install -r requirements.txt | tee build.log\n"
+ },
+ {
+  "id": "fx/m_pwsh_multiline_masked",
+  "v101": 1,
+  "yaml": "\non: push\njobs:\n  b:\n    runs-on: ${{ matrix.os }}\n    strategy:\n      matrix:\n        os: [windows-latest]\n    steps:\n      - run: |\n          pip install -r requirements.txt | tee build.log\n          python --version\n"
+ },
+ {
+  "id": "fx/m_pwsh_native_filter",
+  "v101": 0,
+  "yaml": "\non: push\njobs:\n  b:\n    runs-on: ${{ matrix.os }}\n    strategy:\n      matrix:\n        os: [windows-latest]\n    steps:\n      - run: |\n          python -m pytest | findstr /v DEBUG\n"
+ },
+ {
+  "id": "fx/m_runs_on_group",
+  "v101": 1,
+  "yaml": "\non: push\njobs:\n  b:\n    runs-on:\n      group: windows-runners\n      labels: ${{ matrix.os }}\n    strategy:\n      matrix:\n        os: [ubuntu-latest]\n    steps:\n      - run: |\n          pip install -r requirements.txt | tee build.log\n"
+ },
+ {
+  "id": "fx/m_runs_on_list",
+  "v101": 1,
+  "yaml": "\non: push\njobs:\n  b:\n    runs-on: [self-hosted, \"${{ matrix.os }}\"]\n    strategy:\n      matrix:\n        os: [windows]\n    steps:\n      - run: |\n          pip install -r requirements.txt | tee build.log\n"
+ },
+ {
+  "id": "fx/m_strategy_string",
+  "v101": 1,
+  "yaml": "\non: push\njobs:\n  b:\n    runs-on: ${{ matrix.os }}\n    strategy: ${{ fromJSON(vars.S) }}\n    steps:\n      - run: |\n          pip install -r requirements.txt | tee build.log\n"
+ },
+ {
+  "id": "fx/m_wf_default_bash",
+  "v101": 1,
+  "yaml": "\non: push\ndefaults:\n  run:\n    shell: sh\njobs:\n  b:\n    runs-on: ${{ matrix.os }}\n    strategy:\n      matrix:\n        os: [windows-latest]\n    steps:\n      - run: |\n          pip install -r requirements.txt | tee build.log\n"
+ },
+ {
+  "id": "fx/m_win_true_neg_control",
+  "v101": 1,
+  "yaml": "\non: push\njobs:\n  b:\n    runs-on: ${{ matrix.os }}\n    strategy:\n      matrix:\n        os: [windows-latest, windows-2022]\n    steps:\n      - run: |\n          pip install -r requirements.txt | tee build.log\n"
+ },
+ {
+  "id": "fx/x_defaults_weird",
+  "v101": null,
+  "yaml": "on: push\ndefaults: 5\njobs:\n  b:\n    defaults: {run: 7}\n    runs-on: ${{ matrix.os }}\n    strategy:\n      matrix:\n        os: [windows-latest]\n    steps:\n      - run: false | tee x\n"
+ },
+ {
+  "id": "fx/x_diag_only_pipes",
+  "v101": 2,
+  "yaml": "on: push\njobs:\n  b:\n    runs-on: ubuntu-latest\n    steps:\n      - run: \"df |\"\n      - run: \"| | |\"\n      - run: \"df | | wc\"\n      - run: \"lsof | \\\\\\n  wc -l\"\n"
+ },
+ {
+  "id": "fx/x_include_none_items",
+  "v101": 1,
+  "yaml": "on: push\njobs:\n  b:\n    runs-on: ${{ matrix.os }}\n    strategy:\n      matrix:\n        os: [windows-latest]\n        include: [null, 3]\n    steps:\n      - run: false | tee x\n"
+ },
+ {
+  "id": "fx/x_include_scalar",
+  "v101": 1,
+  "yaml": "on: push\njobs:\n  b:\n    runs-on: ${{ matrix.os }}\n    strategy:\n      matrix:\n        include: windows\n    steps:\n      - run: false | tee x\n"
+ },
+ {
+  "id": "fx/x_matrix_list",
+  "v101": 1,
+  "yaml": "on: push\njobs:\n  b:\n    runs-on: ${{ matrix.os }}\n    strategy:\n      matrix: [1,2]\n    steps:\n      - run: false | tee x\n"
+ },
+ {
+  "id": "fx/x_os_empty",
+  "v101": 1,
+  "yaml": "on: push\njobs:\n  b:\n    runs-on: ${{ matrix.os }}\n    strategy:\n      matrix:\n        os: []\n    steps:\n      - run: false | tee x\n"
+ },
+ {
+  "id": "fx/x_os_nested_none",
+  "v101": 1,
+  "yaml": "on: push\njobs:\n  b:\n    runs-on: ${{ matrix.os }}\n    strategy:\n      matrix:\n        os: [null, [], 5, {a: 1}]\n    steps:\n      - run: false | tee x\n"
+ },
+ {
+  "id": "fx/x_path_deep",
+  "v101": 1,
+  "yaml": "on: push\njobs:\n  b:\n    runs-on: ${{ matrix.a.b.c }}\n    strategy:\n      matrix:\n        a: [1, {b: 2}, {b: {c: windows}}]\n    steps:\n      - run: false | tee x\n"
+ },
+ {
+  "id": "fx/x_run_int",
+  "v101": 0,
+  "yaml": "on: push\njobs:\n  b:\n    runs-on: ubuntu-latest\n    steps:\n      - run: 5\n      - run: [a, b]\n      - run: {a: '|'}\n"
+ },
+ {
+  "id": "fx/x_runs_on_int",
+  "v101": 1,
+  "yaml": "on: push\njobs:\n  b:\n    runs-on: 5\n    steps:\n      - run: false | tee x\n"
+ },
+ {
+  "id": "fx/x_strategy_list",
+  "v101": 1,
+  "yaml": "on: push\njobs:\n  b:\n    runs-on: ${{ matrix.os }}\n    strategy: [1,2]\n    steps:\n      - run: false | tee x\n"
+ },
+ {
+  "id": "fx/x_strategy_matrix_none",
+  "v101": 1,
+  "yaml": "on: push\njobs:\n  b:\n    runs-on: ${{ matrix.os }}\n    strategy:\n      matrix:\n    steps:\n      - run: false | tee x\n"
+ },
+ {
+  "id": "fx/lit",
+  "v101": 0,
+  "yaml": "on: push\njobs:\n  b:\n    runs-on: [self-hosted, linux, windows-cross-build]\n    steps:\n      - run: pip install -r r.txt | tee build.log\n"
+ },
+ {
+  "id": "fx/real",
+  "v101": 1,
+  "yaml": "on: push\njobs:\n  build:\n    runs-on: ${{ matrix.os }}\n    strategy:\n      matrix:\n        os: [windows-2022, windows-11-arm]\n    steps:\n      - name: Build and install\n        run: |\n          python -m pip install . -v 2>&1 | tee build.log\n          python -m pip list\n"
+ }
+]

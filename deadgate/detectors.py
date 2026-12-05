@@ -583,26 +583,29 @@ def _tail_is_a_content_assertion(segment: str) -> bool:
     return bool(_TAIL_IS_ASSERTION.match(tail))
 
 
-# A diagnostic pipeline whose output only reaches the log. `lsof | wc -l`, `df -h . | tail -1`,
-# `fc-cache -f -v 2>&1 | tail -5` and `ps aux | head -20` print system state for a human; if
-# the head fails, the cost is a missing line in a log, and nothing downstream reads it.
-# On the 30-repo pinned corpus (Dec 2026), 41 of 102 1.0.1 D3 findings had this shape and
-# all 41 were hand-labelled false; no finding labelled true did.
+# A diagnostic pipeline whose output only reaches the log. `lsof | wc -l`, `df -h . | tail -1`
+# and `ps aux | head -20` print system state for a human; if the head fails, the cost is a
+# missing line in a log, and nothing downstream reads it. On the 30-repo pinned corpus (Dec
+# 2026) many hand-labelled false 1.0.1 findings had this shape, but they sit inside longer
+# scripts, so the one-line rule below silences none of them. That is the price of a skip that
+# needs no shell parsing.
 #
-# Deliberately narrow, because a skipped finding is never seen again:
-#   - Heads are system-inspection commands only. `ls` and `<tool> --version` are NOT here:
-#     `ls dist/*.whl | head` and `mytool --version | head -1` are existence and install
-#     checks, and masking them is the defect D3 exists to report. Bare `env`/`printenv`
-#     only, since `env VAR=x make test | tee log` runs a real command.
-#   - The pipeline must be the WHOLE command, not inside `$( )`, backticks or `<( )`, so
-#     its output is not captured into a variable.
-#   - Every later stage is a pure filter. `tee` (writes a file), `xargs` (runs commands),
-#     `sed` and `awk` (both can write or run commands) and `sort -o` (any option cluster
-#     containing `o`) are out, and so is any redirect other than `2>&1`, `>&2` or into
-#     the exact path /dev/null, so nothing lands in a file, $GITHUB_OUTPUT, $GITHUB_ENV or
-#     the summary. A last-stage grep is out too: its exit status is a check.
+# The skip is deliberately the narrowest shape that needs no shell parsing, because a skipped
+# finding is never seen again and two reviews found captures this code could not see:
+#   - The WHOLE script, minus blank and comment lines, is ONE physical line (see
+#     `_is_diagnostic_step`). Anything around it, a group redirected to $GITHUB_OUTPUT,
+#     `exec >> file`, a function read through `$(fn)`, a loop or `if` redirected after
+#     `done`/`fi`, a second command, keeps the finding.
+#   - Heads are read-only system inspection: lsof, df, ps, free, nproc, uptime, vmstat, and
+#     bare `env`/`printenv`. `ls` and `<tool> --version` are NOT here (existence and install
+#     checks). `fc-cache` is not either (it rebuilds the font cache), nor `ulimit`.
+#   - Later stages are head, tail, wc, sort, cut, tr, column, and grep before the last stage.
+#     `tee`, `xargs`, `sed`, `awk`, `sort -o` (any option cluster containing o) and a
+#     last-stage grep (its status is a check) are out.
+#   - The only redirects are exactly `2>&1` and `>&2`. Not /dev/null, not `>&3`.
+#   - No substitution, backtick, process substitution, `&`, `;`, `<`, grouping or open quote.
 _DIAGNOSTIC_HEAD = re.compile(
-    r"^(?:lsof|df|ps|fc-cache|free|nproc|uptime|vmstat|ulimit)(?:\s|$)"
+    r"^(?:lsof|df|ps|free|nproc|uptime|vmstat)(?:\s|$)"
     r"|^(?:env|printenv)\s*$")
 # Filters that can only read stdin and print. `sed` and `awk` are NOT here: `sed` can write
 # (`w`, `e`, `-i`, `-Ei`) and awk can run commands (`system`, `getline`, `print | "cmd"`).
@@ -610,9 +613,8 @@ _DIAGNOSTIC_HEAD = re.compile(
 # (1 for no match) is a check. None of the silenced corpus findings used sed or awk, so they
 # stay flagged rather than being parsed for safety.
 _PURE_FILTERS = {"head", "tail", "wc", "sort", "cut", "tr", "column"}
-# `2>&1`, `>&2`, `>/dev/null`, `2>/dev/null`, `&>/dev/null`. The /dev/null path must be
-# EXACT: `> /dev/null.log` is a file.
-_HARMLESS_REDIRECT = re.compile(r"(?:\d|&)?>&\d(?![\w.\-/])|(?:\d|&)?>\s*/dev/null(?![\w.\-/])")
+# Exactly `2>&1` and `>&2`. Not `>&3` (a descriptor opened by `exec`), not /dev/null.
+_HARMLESS_REDIRECT = re.compile(r"(?<![\w&>])(?:2>&1|>&2)(?![\w.\-/])")
 
 
 def _skeleton(c: str) -> str | None:
@@ -660,7 +662,7 @@ def _is_diagnostic_print(command: str) -> bool:
         prev = k + 1
     if len(stages) < 2 or any(not st for st in stages):
         return False
-    head = re.sub(r"\s*\d?>&\d\s*$", "", stages[0]).strip()
+    head = re.sub(r"\s*(?:2>&1|>&2)\s*$", "", stages[0]).strip()
     if not _DIAGNOSTIC_HEAD.match(head):
         return False
     for pos, st in enumerate(stages[1:], 1):
@@ -678,6 +680,15 @@ def _is_diagnostic_print(command: str) -> bool:
                 elif w.startswith("-") and "o" in w:
                     return False   # `-o`, and clusters like `-uo out` or `-ro`
     return True
+
+
+def _is_diagnostic_step(body: str) -> bool:
+    """True only when the WHOLE script, minus blank and comment lines, is one physical line
+    and that line is a diagnostic print. Judging a line inside a bigger script missed every
+    enclosing capture: `{ ...; } >> $GITHUB_OUTPUT`, `exec >> file`, a function read through
+    `$(fn)`, and a loop or `if` redirected after `done` or `fi`."""
+    lines = [l.strip() for l in body.splitlines() if l.strip() and not l.strip().startswith("#")]
+    return len(lines) == 1 and _is_diagnostic_print(lines[0])
 
 
 def _logical_lines(body: str):
@@ -769,18 +780,13 @@ def _runs_powershell(step: dict, job: dict, doc: dict | None) -> bool:
 
     This alone does NOT make a pipeline safe. The runner appends
     `if ((Test-Path -LiteralPath variable:\\LASTEXITCODE)) { exit $LASTEXITCODE }`, so the
-    step's status is the LAST native command's code. See `_pwsh_keeps_exit_code`."""
+    step's status is the LAST native command's code. See `_pwsh_keeps_exit_code`, the only
+    skip."""
     shell = _effective_shell(step, job, doc)
     if shell is not None:
         words = shell.split()
         return bool(words) and words[0].lower() in ("pwsh", "powershell")
-    runs_on = job.get("runs-on")
-    if isinstance(runs_on, str):
-        m = _MATRIX_RUNS_ON.fullmatch(runs_on.strip())
-        if m:
-            values = _matrix_runner_values(job, m.group(1))
-            return bool(values) and all(_names_windows(v) for v in values)
-    return _names_windows(runs_on)
+    return _runs_on_is_windows(job)
 
 
 _NOT_WINDOWS_LABEL = re.compile(r"linux|ubuntu|macos|darwin|\bmac\b|osx", re.I)
@@ -799,55 +805,45 @@ def _names_windows(runs_on) -> bool:
     return any("${{" not in l and "windows" in l.lower() for l in labels)
 
 
-# Under pwsh a pipe into one of these does not reset `$LASTEXITCODE`: they are cmdlets or
-# aliases (`tee` is Tee-Object, `sort` is Sort-Object). Every other tail, `head`, `grep`,
-# `findstr` and the rest, is a native program, and its exit code replaces the real one.
+# Under pwsh on WINDOWS a pipe into `tee` or `sort` ends in a cmdlet (Tee-Object, Sort-Object)
+# that leaves `$LASTEXITCODE` alone, and the runner exits with `$LASTEXITCODE`, which holds the
+# LAST native command's code. So `cargo build | tee build.log` as the whole script keeps
+# cargo's code. On Linux and macOS pwsh, `tee` and `sort` are the native programs and mask it.
+# Checked with PowerShell 7.4.6: `Tee-Object` keeps the code, a later native command replaces it.
+#
+# Parsing PowerShell to prove nothing later is native was tried and failed review three ways
+# (native commands inside `$( )`, `( )`, `{ }`, `foreach` and `&`, and a `$LASTEXITCODE` write
+# mistaken for a read). So the skip is the one shape that needs no parsing: the script is
+# exactly one line, a plain pipeline.
 _PWSH_TAILS_KEEP_EXIT = {"tee", "sort"}
-_PWSH_CMDLET = re.compile(
-    r"(?:get|set|new|remove|add|out|write|select|sort|where|foreach|test|measure|format|"
-    r"join|resolve|copy|move|clear|import|export|convertto|convertfrom|compare|start-sleep|"
-    r"tee|push|pop)-[a-z]+$", re.I)
-_PWSH_ALIAS = {"echo", "cd", "sl", "cat", "type", "mkdir", "md", "rm", "del", "ri", "cp",
-               "copy", "mv", "move", "ls", "dir", "gci", "pwd", "sv", "sc", "ac", "gc", "%",
-               "?", "ft", "fl", "select", "where", "foreach", "ni", "tee", "sort", "write",
-               "sleep", "clear", "cls", "rvpa", "gl", "gi", "si", "ii"}
 
 
-def _pwsh_may_run_native(cmd: str) -> bool:
-    """Could this command leave a different `$LASTEXITCODE`? True unless it is clearly a
-    cmdlet, a known alias, or a plain assignment of a literal. Unknown means native, so the
-    answer errs toward keeping a finding."""
-    c = cmd.strip()
-    if not c or c.startswith("#"):
+def _pwsh_one_line_pipeline(body: str) -> bool:
+    """The whole script, minus blank lines and comment lines, is ONE line that is a plain
+    pipeline: no `$`, `(`, `)`, `{`, `}`, `;`, `&` (a `2>&1` is allowed), backtick, `#`,
+    `<`, `>`, `||`, so no variable, substitution, script block, second command or call."""
+    lines = [l.strip() for l in body.splitlines() if l.strip() and not l.strip().startswith("#")]
+    if len(lines) != 1:
         return False
-    m = re.match(r"\$[\w:{}.]+\s*[+\-*/]?=\s*(.*)$", c, re.S)
-    if m:
-        rhs = m.group(1).strip()
-        if not rhs or (rhs[0] in "\"'$@0123456789" and "(" not in rhs):
-            return False
-        c = rhs
-    c = re.sub(r"^[&.]\s+", "", c)
-    first = c.split(None, 1)[0].strip("'\"")
-    if first.lower() in _PWSH_ALIAS or _PWSH_CMDLET.match(first):
-        # a cmdlet whose argument pipes into a native program is still caught, because
-        # the pipeline is split into commands by the caller and each is judged
-        return "|" in c and _pwsh_may_run_native(c.rsplit("|", 1)[1])
-    return True
+    line = lines[0].replace("2>&1", "")
+    return not re.search(r"[$(){};&`#<>]|\|\|", line)
 
 
-def _pwsh_keeps_exit_code(commands: list[str], idx: int, filt: str) -> bool:
-    """True when the pipeline in `commands[idx]`, ending in `filt`, still decides the step's
-    status under pwsh: the tail is a cmdlet or alias that leaves `$LASTEXITCODE` alone, and
-    no later command in the script could be a native program that overwrites it (or the script
-    reads `$LASTEXITCODE` first)."""
-    if filt not in _PWSH_TAILS_KEEP_EXIT:
-        return False
-    for later in commands[idx + 1:]:
-        if "lastexitcode" in later.lower():
-            return True   # the script reads the code before anything can replace it
-        if _pwsh_may_run_native(later):
-            return False
-    return True
+def _runs_on_is_windows(job: dict) -> bool:
+    """runs-on is a Windows runner, literal or an all-Windows `${{ matrix.<key> }}`."""
+    runs_on = job.get("runs-on")
+    if isinstance(runs_on, str):
+        m = _MATRIX_RUNS_ON.fullmatch(runs_on.strip())
+        if m:
+            values = _matrix_runner_values(job, m.group(1))
+            return bool(values) and all(_names_windows(v) for v in values)
+    return _names_windows(runs_on)
+
+
+def _pwsh_keeps_exit_code(body: str, job: dict, filt: str) -> bool:
+    """True only for a one-line `<native> | tee|sort` script on a Windows runner."""
+    return (filt in _PWSH_TAILS_KEEP_EXIT and _runs_on_is_windows(job)
+            and _pwsh_one_line_pipeline(body))
 
 
 # `runs-on: ${{ matrix.os }}` and nothing else. `matrix.cfg.os` is allowed: the key path
@@ -1038,6 +1034,8 @@ def d3_pipe_masked_exit(jobs: dict, doc: dict | None = None) -> list[Finding]:
             # pipefail ON; `set +o pipefail` can still turn it off below.
             outer_pipefail = _shell_sets_pipefail(step, job, doc)
             is_pwsh = _runs_powershell(step, job, doc)
+            if _is_diagnostic_step(body):
+                continue
             # One finding per DISTINCT pipeline in a step, not one per step. The old
             # `break` capped a step at a single finding, so a step with two masked
             # pipelines reported whichever came first.
@@ -1061,12 +1059,10 @@ def d3_pipe_masked_exit(jobs: dict, doc: dict | None = None) -> list[Finding]:
                         # parent has: numpy linux.yml custom_checks runs
                         # `bash -c "! vulture ... | grep ..."` under a workflow default of bash.
                         commands.append(_drop_pipefail_subshells(cmd))
-            for idx, line in enumerate(commands):
+            for line in commands:
                 if "|" not in line or "||" in line:
                     continue
                 if _CONDITION_LINE.search(line) or _ONLY_PRINTED.search(line):
-                    continue
-                if _is_diagnostic_print(line):
                     continue
                 # Every pipeline on the line, inner ones included, each judged against
                 # its OWN head. The old code split the whole line on its last pipe, so a
@@ -1079,7 +1075,7 @@ def d3_pipe_masked_exit(jobs: dict, doc: dict | None = None) -> list[Finding]:
                         continue
                     if _tail_is_a_content_assertion(segment):
                         continue
-                    if is_pwsh and _pwsh_keeps_exit_code(commands, idx, filt):
+                    if is_pwsh and _pwsh_keeps_exit_code(body, job, filt):
                         continue
                     assigned = (re.match(r"([A-Za-z_][A-Za-z0-9_]*)=", line) or [None, ""])[1]
                     if _result_is_emptiness_checked(assigned, body):

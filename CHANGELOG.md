@@ -2,47 +2,58 @@
 
 ## 1.0.2
 
-Precision fix for D3. Both rules come from hand-labelling the 102 D3 findings 1.0.1 emits on
-a 30-repository pinned corpus; together they remove 42 false findings and no true one. On
-that corpus 1.0.2 reports 60 findings, all 37 hand-labelled true ones among them. That
-figure is in-sample: the rules were written from that same corpus.
+Two narrow D3 skips, a handful of cases D3 now reports that it missed, and crash fixes. Two
+independent reviews of this release found that every skip which tried to read around the line
+(PowerShell commands later in the script, shell groups, redirects, functions) let a real masked
+failure through. So both skips now apply to one shape only: **the whole script, after removing
+blank lines and comment lines, is exactly one physical line.** Anything else keeps the finding.
+The rule is conservative on purpose: a false positive costs a glance, a false negative hides a
+failing check.
 
-Fixed (precision):
-- D3 resolves `runs-on: ${{ matrix.<key> }}`. When every value the matrix can give that key
-  (the base list plus every `include` entry that sets it) is a Windows runner and no `shell:`
-  is set on the step, job defaults or workflow defaults, the step runs pwsh. A matrix with
-  any non-Windows value, a value or list built from an expression, an `include` entry that
-  omits the key with no base list, or a key present in two letter cases (GitHub reads
-  `matrix.OS` case-insensitively) keeps the finding.
-- D3 does not flag a diagnostic pipeline whose output only reaches the log: the whole
-  command is a system-inspection head (`lsof`, `df`, `ps`, `fc-cache`, `free`, `nproc`,
-  `uptime`, `vmstat`, `ulimit`, bare `env` or `printenv`) piped through `head`, `tail`,
-  `wc`, `sort`, `cut`, `tr` or `column` (`grep` only before the last stage), with no
-  substitution, `tee`, `xargs`, `sed`, `awk`, redirect other than `2>&1`, `>&2` or the exact
-  path `/dev/null`, and no `&`, `&&`, `;`, `<`, parentheses or open quote. `ls` and
-  `<tool> --version` are not included, since those are often existence and install checks.
+On the 30-repository pinned corpus 1.0.1 reports 102 D3 findings and 1.0.2 reports 101, all 37
+hand-labelled true ones among them. The one finding removed is a numpy `pip install ... | tee`
+on an all-Windows matrix. These two skips are close to a no-op on real repositories; they are
+here because the shapes are provably safe, not because they move the false rate.
 
-Fixed (found in independent review of this release):
-- pwsh steps were skipped wholesale, which was wrong in 1.0.1 for a literal Windows
-  `runs-on` or an explicit `shell: pwsh` too. The runner exits with `$LASTEXITCODE`, which
-  holds only the LAST native command's code, so `pip install . | tee build.log` followed by
-  `python -m pip list` hid a failed install. A pwsh step is now skipped only when the pipe
-  is the last native command in the script and its tail is `tee` or `sort` (a cmdlet there).
-  A native tail (`findstr`, `head`, `grep`), a later native or unrecognised command, and
-  `set -o pipefail` (not a PowerShell command) no longer suppress it. `findstr` is now a
-  recognised tail under pwsh. Behaviour was confirmed with PowerShell 7.4.6.
-- A runs-on list is Windows only when no label names Linux or macOS. `[self-hosted, linux,
-  windows-cross-build]` is a Linux runner and was skipped by the substring match.
-- The diagnostic rule no longer passes a mid-line `&` (`df | tail -1 & python -m pytest |
-  tail -5`), `sed` at all (`w`, `e`, `-i` and clusters like `-Ei` can write or run commands),
-  `awk` at all (`system`, `getline`, `print | "cmd"`), a last-stage `grep` (its status is a
-  check, for example `lsof -i :8080 | grep LISTEN`), `sort` option clusters containing `o`
-  (`-uo f`), `sort --compress-program`, a prefix of the null device (`> /dev/null.log`), or
-  heredoc and file input redirects.
-- `defaults: 5`, `defaults: {run: 7}` or a blank or non-string `shell:` no longer crash the
-  scan; the file is judged as if the defaults were absent.
+Skips (each applies only when the whole script is one line):
+- All-Windows pwsh: a one-line plain pipeline whose last stage is `tee` or `sort`, on a Windows
+  runner (literal `runs-on`, or `${{ matrix.<key> }}` where every value the matrix can give that
+  key is Windows). The runner exits with `$LASTEXITCODE`, the last native command's code, and
+  `Tee-Object` and `Sort-Object` leave it alone (checked with PowerShell 7.4.6). "Plain" means
+  none of `$ ( ) { } ; & ` # < >` and no `||`; `2>&1` is allowed. A second command anywhere,
+  including one inside `$( )`, `( )`, a script block, `foreach` or a `&` call, or any mention
+  of `$LASTEXITCODE`, keeps the finding. A native tail (`findstr`, `head`, `grep`, `tail`) keeps
+  it. `findstr` is now also recognised as a masking tail under pwsh.
+- Diagnostic print: a one-line pipeline from a read-only inspection head (`lsof`, `df`, `ps`,
+  `free`, `nproc`, `uptime`, `vmstat`, bare `env` or `printenv`) through `head`, `tail`, `wc`,
+  `sort`, `cut`, `tr` or `column` (and `grep` before the last stage). The only accepted
+  redirects are exactly `2>&1` and `>&2`. No substitution, `tee`, `xargs`, `sed`, `awk`, `sort
+  -o` (or any option cluster containing `o`), last-stage `grep`, `&`, `;`, `<`, grouping or open
+  quote. `ls`, `<tool> --version`, `fc-cache` (rebuilds the font cache) and `ulimit` are not heads.
+  In a longer script nothing is skipped, since an enclosing `{ ...; } >> $GITHUB_OUTPUT`,
+  `exec >> file`, a function read through `$(fn)`, or a loop redirected after `done` can capture
+  the output where a line-by-line reader cannot see it.
 
-Tests: 495, up from 333.
+Fixed (previously silent, now reported):
+- pwsh steps were skipped wholesale in 1.0.1 for a literal Windows `runs-on` and for an explicit
+  `shell: pwsh` or `powershell`. The runner exits with the LAST native command's code, so
+  `pip install . | tee build.log` followed by `python -m pip list` hid a failed install. Only the
+  one-line shape above is skipped now. An explicit `shell: pwsh` on a Linux or macOS runner is
+  never skipped, since `tee` and `sort` are native programs there.
+- A runs-on list is Windows only when no label names Linux or macOS: `[self-hosted, linux,
+  windows-cross-build]` is a Linux runner and 1.0.1 skipped it on the substring "windows".
+- `set -o pipefail` is no longer honoured inside a pwsh step (it is not a PowerShell command).
+- A `matrix.<key>` runs-on is looked up case-insensitively, as GitHub does. A key spelled in two
+  cases, or an `include` entry that spells it differently, is ambiguous and keeps the finding.
+
+Fixed (crashes):
+- `defaults: 5`, `defaults: {run: 7}` and a blank or non-string `shell:` no longer crash the scan;
+  the file is judged as if the defaults were absent.
+
+Tests: 656, up from 333. `tests/data/review_cases.json` holds every fixture from both
+independent reviews with the finding count 1.0.1 gave it; `tests/test_d3_no_recall_loss.py`
+asserts 1.0.2 reports at least that many for every case except the eight one-line shapes above,
+and that exactly those eight remain.
 
 ## 1.0.1
 
