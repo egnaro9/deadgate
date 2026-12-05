@@ -583,6 +583,55 @@ def _tail_is_a_content_assertion(segment: str) -> bool:
     return bool(_TAIL_IS_ASSERTION.match(tail))
 
 
+# A diagnostic pipeline whose output only reaches the log. `lsof | wc -l`, `df -h . | tail -1`,
+# `fc-cache -f -v 2>&1 | tail -5` and `ps aux | head -20` print system state for a human; if
+# the head fails, the cost is a missing line in a log, and nothing downstream reads it.
+# On the 30-repo pinned corpus (Dec 2026), 41 of 102 1.0.1 D3 findings had this shape and
+# all 41 were hand-labelled false; no finding labelled true did.
+#
+# Deliberately narrow, because a skipped finding is never seen again:
+#   - Heads are system-inspection commands only. `ls` and `<tool> --version` are NOT here:
+#     `ls dist/*.whl | head` and `mytool --version | head -1` are existence and install
+#     checks, and masking them is the defect D3 exists to report. Bare `env`/`printenv`
+#     only, since `env VAR=x make test | tee log` runs a real command.
+#   - The pipeline must be the WHOLE command, not inside `$( )`, backticks or `<( )`, so
+#     its output is not captured into a variable.
+#   - Every later stage is a pure filter. `tee` (writes a file), `xargs` (runs commands),
+#     `sed -i`, `sort -o` and awk `system(` are out, and so is any redirect other than `2>&1`, `>&2` or into
+#     /dev/null, so nothing lands in a file, $GITHUB_OUTPUT, $GITHUB_ENV or the summary.
+_DIAGNOSTIC_HEAD = re.compile(
+    r"^(?:lsof|df|ps|fc-cache|free|nproc|uptime|vmstat|ulimit)(?:\s|$)"
+    r"|^(?:env|printenv)\s*$")
+_PURE_FILTERS = {"grep", "head", "tail", "wc", "sort", "cut", "tr", "awk", "sed", "column"}
+_HARMLESS_REDIRECT = re.compile(r"\d?>&\d|\d?>\s*/dev/null")
+
+
+def _is_diagnostic_print(command: str) -> bool:
+    """True when the whole command is `<system inspection> | <filters>` printed to the log."""
+    c = command.strip()
+    if any(t in c for t in ("$(", "`", "<(", ">(")) or c.endswith("&"):
+        return False
+    if ">" in _HARMLESS_REDIRECT.sub("", c):
+        return False
+    stages = [st.strip() for st in c.split("|")]
+    if len(stages) < 2 or any(not st for st in stages):
+        return False
+    head = re.sub(r"\s*\d?>&\d\s*$", "", stages[0]).strip()
+    if not _DIAGNOSTIC_HEAD.match(head):
+        return False
+    for st in stages[1:]:
+        words = st.split()
+        if words[0] not in _PURE_FILTERS:
+            return False
+        if words[0] == "sed" and any(w.startswith("-i") or w.startswith("--in-place") for w in words[1:]):
+            return False
+        if words[0] == "sort" and any(w.startswith("-o") or w.startswith("--output") for w in words[1:]):
+            return False
+        if words[0] == "awk" and "system(" in st:
+            return False
+    return True
+
+
 def _logical_lines(body: str):
     """Shell lines, joined where a pipeline continues onto the next one.
 
@@ -660,15 +709,87 @@ def _runs_powershell(step: dict, job: dict, doc: dict | None) -> bool:
     does not hide a native command's exit code: the runner appends
     `if ((Test-Path -LiteralPath variable:\\LASTEXITCODE)) { exit $LASTEXITCODE }`.
     That is an explicit pwsh/powershell shell, or no shell at all on a job whose
-    literal runs-on names Windows (pwsh is the default there). A matrix-driven
-    runs-on is not resolved, so those steps are still judged as bash."""
+    runs-on names Windows (pwsh is the default there). runs-on is either literal, or
+    exactly `${{ matrix.<key> }}` where EVERY value the matrix can give that key is a
+    Windows runner (see `_matrix_runner_values`). Anything else, including a matrix
+    with one non-Windows or unresolvable value, is still judged as bash."""
     shell = _effective_shell(step, job, doc)
     if shell is not None:
         return shell.split()[0].lower() in ("pwsh", "powershell")
     runs_on = job.get("runs-on")
+    if isinstance(runs_on, str):
+        m = _MATRIX_RUNS_ON.fullmatch(runs_on.strip())
+        if m:
+            values = _matrix_runner_values(job, m.group(1))
+            return bool(values) and all(_names_windows(v) for v in values)
+    return _names_windows(runs_on)
+
+
+def _names_windows(runs_on) -> bool:
+    """1.0.1's literal rule: a runs-on label (or one label in a list) names Windows."""
     labels = runs_on if isinstance(runs_on, list) else [runs_on]
     return any(isinstance(l, str) and "${{" not in l and "windows" in l.lower()
                for l in labels)
+
+
+# `runs-on: ${{ matrix.os }}` and nothing else. `matrix.cfg.os` is allowed: the key path
+# then walks into object-valued matrix entries. An expression with any operator, a
+# fromJSON, or text around it is not this shape and stays unresolved.
+_MATRIX_RUNS_ON = re.compile(r"\$\{\{\s*matrix\.([A-Za-z_][A-Za-z0-9_-]*(?:\.[A-Za-z_][A-Za-z0-9_-]*)*)\s*\}\}")
+
+
+def _matrix_runner_values(job: dict, path: str) -> list | None:
+    """Every value `matrix.<path>` can take in this job, or None when that is not knowable
+    from the file.
+
+    Found on numpy windows.yml (msvc_python_x86_arm64_no_openblas): `runs-on: ${{ matrix.os }}`
+    over `os: [windows-2022, windows-11-arm]` with no shell line runs pwsh, and 1.0.1 flagged
+    its `pip install ... | tee build.log` as if it were bash.
+
+    Conservative on purpose. Values come from the base matrix list for the first key AND
+    from every `include` entry that sets it; `exclude` only removes legs, so ignoring it can
+    only keep a finding. None (keep flagging) when the matrix or the key's list is an
+    expression, a value is not a plain string or list of strings, a value is itself an
+    expression, or an `include` entry omits the key while the base matrix does not define it.
+    """
+    matrix = (job.get("strategy") or {}).get("matrix") if isinstance(job.get("strategy"), dict) else None
+    if not isinstance(matrix, dict):
+        return None
+    key, *rest = path.split(".")
+
+    def walk(v):
+        for k in rest:
+            if not isinstance(v, dict) or k not in v:
+                return _UNRESOLVED
+            v = v[k]
+        return v
+
+    values = []
+    base = matrix.get(key)
+    if base is not None:
+        if not isinstance(base, list) or not base:
+            return None
+        values.extend(walk(v) for v in base)
+    include = matrix.get("include") or []
+    if not isinstance(include, list):
+        return None
+    for entry in include:
+        if not isinstance(entry, dict):
+            return None
+        if key in entry:
+            values.append(walk(entry[key]))
+        elif base is None:
+            return None
+    if not values:
+        return None
+    for v in values:
+        labels = v if isinstance(v, list) else [v]
+        if v is _UNRESOLVED or not labels or not all(isinstance(l, str) and "${{" not in l for l in labels):
+            return None
+    return values
+
+
+_UNRESOLVED = object()
 
 
 # `-o pipefail`, or a clustered short-option group ending in o: `-eo pipefail`.
@@ -809,6 +930,8 @@ def d3_pipe_masked_exit(jobs: dict, doc: dict | None = None) -> list[Finding]:
                 if "|" not in line or "||" in line:
                     continue
                 if _CONDITION_LINE.search(line) or _ONLY_PRINTED.search(line):
+                    continue
+                if _is_diagnostic_print(line):
                     continue
                 # Every pipeline on the line, inner ones included, each judged against
                 # its OWN head. The old code split the whole line on its last pipe, so a

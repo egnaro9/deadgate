@@ -157,9 +157,9 @@ def test_explicit_bash_on_windows_follows_bash_rules():
         """)
 
 
-def test_a_matrix_windows_runner_is_still_judged_as_bash():
-    """Known limit: runs-on from a matrix is not resolved."""
-    assert _d3(f"""
+def test_a_matrix_windows_runner_runs_pwsh_and_is_not_flagged():
+    """1.0.2: runs-on from a matrix whose every value is Windows is resolved (was a known limit)."""
+    assert not _d3(f"""
         on: [push]
         jobs:
           build:
